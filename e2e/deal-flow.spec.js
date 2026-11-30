@@ -136,10 +136,8 @@ test('Card Scanner interactive recap and two-pile 78-card / 91-point cross-verif
   // Enable Two-pile verification mode
   await sheet.locator('.check', { hasText: 'Two-pile verification' }).click();
 
-  // Open manual recap for Attack pile (exercises full recap + verifier UI without downloading 350MB model in CI!)
-  await sheet.locator('button', { hasText: 'Count by tap' }).click();
-
-  // Build Attack pile: 2 oudlers (21 + 1 Petit), 2 Kings, 2 Queens, 2 Knights, 2 Jacks, 30 low cards = 40 cards, 48.0 pts
+  // Interactive tap counter is immediately open — build Attack pile:
+  // 2 oudlers (21 + 1 Petit), 2 Kings, 2 Queens, 2 Knights, 2 Jacks, 30 low cards = 40 cards, 48.0 pts
   await sheet.locator('button', { hasText: '21 (4.5)' }).click();
   await sheet.locator('button', { hasText: '1 Petit (4.5)' }).click();
   for (const rank of ['Kings (R)', 'Queens (D)', 'Knights (C)', 'Jacks (V)']) {
@@ -158,8 +156,7 @@ test('Card Scanner interactive recap and two-pile 78-card / 91-point cross-verif
   await expect(sheet.locator('.btnrow--spaced .btn--primary')).toBeDisabled();
   await sheet.locator('button', { hasText: 'Also scan' }).click();
 
-  // Open manual recap for Defense pile with an intentional mismatch first (missing 1 low card -> 77 cards, 90.5 pts)
-  await sheet.locator('button', { hasText: 'Count by tap' }).click();
+  // Count Defense pile with an intentional mismatch first (missing 1 low card -> 77 cards, 90.5 pts)
   await sheet.locator('button', { hasText: 'Excuse (4.5)' }).click();
   for (const rank of ['Kings (R)', 'Queens (D)', 'Knights (C)', 'Jacks (V)']) {
     const plus = sheet.locator(`button[aria-label="${rank} +"]`);

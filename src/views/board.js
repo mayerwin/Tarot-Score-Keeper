@@ -53,10 +53,11 @@ function openPlayerSheet(game, playerId) {
             });
             if (!ok) return;
           }
-          store.setWithdrawn(playerId, !player.withdrawn);
+          const wasWithdrawn = player.withdrawn;
+          store.setWithdrawn(playerId, !wasWithdrawn);
           close();
           toast(
-            player.withdrawn
+            wasWithdrawn
               ? t('board.player.rejoined', { name: player.name })
               : t('board.player.withdrawn', { name: player.name })
           );

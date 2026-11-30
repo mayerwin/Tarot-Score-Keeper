@@ -27,7 +27,7 @@ function dealRow(game, deal, index, currentIndex) {
   const badgeText = isSkipped
     ? '—'
     : deal.passed
-      ? t('bid.short.pass')
+      ? '—'
       : deal.bid
         ? t(`bid.short.${deal.bid}`)
         : '·';
@@ -93,7 +93,13 @@ function dealRow(game, deal, index, currentIndex) {
       onClick: () => openDealSheet(index),
     },
     el('span', { class: 'plan__idx', text: t('deals.step', { n: index + 1 }) }),
-    el('span', { class: ['plan__cards plan__bid', won === true ? 'is-won' : won === false ? 'is-lost' : null], text: badgeText }),
+    el('span', {
+      class: [
+        'plan__cards plan__bid',
+        deal.passed ? 'is-passed' : won === true ? 'is-won' : won === false ? 'is-lost' : null,
+      ],
+      text: badgeText,
+    }),
     meta,
     statusKey ? el('span', { class: 'plan__status', text: t(statusKey) }) : el('span'),
     icon('chevronRight', { class: 'plan__go' })

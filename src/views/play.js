@@ -17,7 +17,7 @@ import { formatNumber, formatSigned, t } from './../i18n.js';
 import { toast } from './../sheet.js';
 import * as M from './../model.js';
 import * as store from './../store.js';
-import { badge, dealTimeline, heading, hint, panel, pip, points, status } from './../ui.js';
+import { badge, dealTimeline, heading, hint, panel, pip, status } from './../ui.js';
 import { openDealSheet, openPlayerDealSheet } from './dealsheet.js';
 import { openCardScannerSheet } from './scanner.js';
 
@@ -25,6 +25,8 @@ const SUIT_GLYPH = { spades: '♠', hearts: '♥', diamonds: '♦', clubs: '♣'
 
 /** Session-local flag for optional exact points disclosure inside Ultra-Simplified mode. */
 let showExactInSimple = false;
+/** Preserves raw typing text (e.g. "47.") while the user is mid-decimal entry. */
+let ptsTyping = { dealId: null, side: null, text: null };
 
 function phaseBar(phase) {
   const isContract = phase === M.PHASE.CONTRACT;
@@ -83,9 +85,14 @@ function dealHeader(game, deal, dealIndex, phase) {
     })
   );
 
-  // Left hero badge: shows contract multiplier once a bid is chosen, or cards/hand before bidding
-  const badgeTop = deal.bid ? t(`bid.short.${deal.bid}`) : t('play.cards');
-  const badgeMain = deal.bid ? `×${formatNumber(M.bidMultiplier(deal.bid, game.cfg))}` : formatNumber(dist.hand);
+  // Left hero badge: shows contract multiplier once a bid is chosen (or bid code if flat Simple), or cards/hand before bidding
+  const isFlatSimple = game.cfg.mode === 'simple' && !game.cfg.simpleScaleByContract;
+  const badgeTop = deal.bid ? (isFlatSimple ? t('play.contract.bidTitle') : t(`bid.short.${deal.bid}`)) : t('play.cards');
+  const badgeMain = deal.bid
+    ? isFlatSimple
+      ? t(`bid.short.${deal.bid}`)
+      : `×${formatNumber(M.bidMultiplier(deal.bid, game.cfg))}`
+    : formatNumber(dist.hand);
 
   const titleChildren = [
     el('span', { text: `${t('common.deal')} ` }),
@@ -94,6 +101,8 @@ function dealHeader(game, deal, dealIndex, phase) {
   if (game.targetDeals > 0) {
     titleChildren.push(el('span', { class: 'muted', text: ` / ${formatNumber(game.deals.length)}` }));
   }
+
+  const showMiniTimeline = game.deals.length > 1 || game.targetDeals > 0;
 
   return el(
     'section',
@@ -121,7 +130,7 @@ function dealHeader(game, deal, dealIndex, phase) {
         icon('tune')
       )
     ),
-    dealTimeline(game, dealIndex, { mini: true }),
+    showMiniTimeline ? dealTimeline(game, dealIndex, { mini: true }) : null,
     phaseBar(phase)
   );
 }
@@ -434,6 +443,7 @@ function pointsEntryCard(game, deal) {
   };
 
   const nudge = (delta) => {
+    ptsTyping = { dealId: null, side: null, text: null };
     const base =
       shownVal !== null
         ? shownVal
@@ -476,12 +486,16 @@ function pointsEntryCard(game, deal) {
         'aria-pressed': String(side === s),
         dataset: { fk: `ptside:${s}` },
         onClick: () => {
+          ptsTyping = { dealId: null, side: null, text: null };
           store.setSetting('pointsSide', s);
           store.render();
         },
       })
     )
   );
+
+  const typingActive = ptsTyping.dealId === deal.id && ptsTyping.side === side && ptsTyping.text !== null;
+  const inputValue = typingActive ? ptsTyping.text : shownVal === null ? '' : String(shownVal);
 
   const numInput = el('input', {
     class: 'input ptsinput__field',
@@ -490,12 +504,37 @@ function pointsEntryCard(game, deal) {
     min: 0,
     max: M.TOTAL_CARD_POINTS,
     step: 0.5,
-    value: shownVal === null ? '' : String(shownVal),
+    value: inputValue,
     placeholder: target !== null ? String(side === 'attack' ? target : M.TOTAL_CARD_POINTS - target) : '0–91',
     'aria-label': t(`play.result.side.${side}`),
     dataset: { fk: 'ptsinput' },
+    onInput: (event) => {
+      const raw = event.target.value;
+      const trimmed = raw.trim();
+      if (trimmed === '') {
+        ptsTyping = { dealId: null, side: null, text: null };
+        store.setTakerPoints(null);
+        return;
+      }
+      if (/[.,]$/.test(trimmed)) {
+        ptsTyping = { dealId: deal.id, side, text: raw };
+        return;
+      }
+      const parsed = Number(trimmed.replace(',', '.'));
+      if (Number.isFinite(parsed)) {
+        ptsTyping = { dealId: deal.id, side, text: raw };
+        setFromSide(parsed);
+      }
+    },
+    onBlur: () => {
+      if (ptsTyping.text !== null) {
+        ptsTyping = { dealId: null, side: null, text: null };
+        store.render();
+      }
+    },
     onChange: (event) => {
       const raw = event.target.value.trim();
+      ptsTyping = { dealId: null, side: null, text: null };
       if (raw === '') {
         store.setTakerPoints(null);
         return;
@@ -514,7 +553,10 @@ function pointsEntryCard(game, deal) {
           text: t('play.result.setTarget', {
             n: formatNumber(side === 'attack' ? target : M.TOTAL_CARD_POINTS - target),
           }),
-          onClick: () => store.setTakerPoints(target),
+          onClick: () => {
+            ptsTyping = { dealId: null, side: null, text: null };
+            store.setTakerPoints(target);
+          },
         })
       : null;
 
@@ -544,26 +586,34 @@ function pointsEntryCard(game, deal) {
         )
       : el('p', { class: 'hint ptscomplement', text: t('play.result.total91') });
 
+  /* ---- Dedicated, intuitive Scan Cards CTA banner (counts BOTH oudlers & points) ---- */
+  const scanBanner = el(
+    'button',
+    {
+      type: 'button',
+      class: 'scancta',
+      dataset: { fk: 'openscanner' },
+      onClick: () => {
+        ptsTyping = { dealId: null, side: null, text: null };
+        openCardScannerSheet(game, deal);
+      },
+    },
+    el('span', { class: 'scancta__icon' }, icon('camera')),
+    el(
+      'span',
+      { class: 'scancta__body' },
+      el('strong', { text: t('scanner.openBtn') }),
+      el('small', { text: t('scanner.openBtn.hint') })
+    ),
+    icon('chevronRight', { class: 'scancta__go' })
+  );
+
   return panel(
+    scanBanner,
     el(
       'div',
-      { class: 'panel__pad' },
-      el(
-        'div',
-        { class: 'scanhead' },
-        el('div', { class: 'picker__label', text: t('play.result.oudlers') }),
-        el(
-          'button',
-          {
-            type: 'button',
-            class: 'btn btn--ghost btn--inrow scanbtn',
-            dataset: { fk: 'openscanner' },
-            onClick: () => openCardScannerSheet(game, deal),
-          },
-          icon('camera'),
-          el('span', { text: t('scanner.openBtn') })
-        )
-      ),
+      { class: 'panel__pad panel__pad--border' },
+      el('div', { class: 'picker__label', text: t('play.result.oudlers') }),
       oudlerChips
     ),
     el(

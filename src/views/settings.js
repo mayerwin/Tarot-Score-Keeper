@@ -214,7 +214,7 @@ function dataPanel(game) {
       onClick: async () => {
         const count = storage.countGames();
         const ok = await confirmSheet({
-          title: t('settings.clear.confirm', { n: formatNumber(count) }),
+          title: t('settings.clear.confirm', { n: count }),
           confirmLabel: t('common.delete'),
         });
         if (!ok) return;

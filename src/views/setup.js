@@ -228,7 +228,7 @@ function playersPanel(d) {
   const deckNote =
     activeForDeck >= 5
       ? t('setup.deck.partner', { n: activeForDeck, hand: dist.hand, dog: dist.dog })
-      : t('setup.deck.solo', { n: activeForDeck, hand: dist.hand, dog: dist.dog });
+      : t('setup.deck.solo', { n: activeForDeck, hand: dist.hand, dog: dist.dog, def: activeForDeck - 1 });
 
   box.appendChild(
     el(

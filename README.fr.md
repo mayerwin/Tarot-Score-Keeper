@@ -41,7 +41,7 @@ Une vraie soirée Tarot autour d’une table n’est jamais rigide :
 **Le Tarot a été conçu pour la vraie table de jeu :**
 - 📶 **100 % Hors-ligne (PWA)** : zéro dépendance, polices embarquées, Service Worker à empreinte de contenu.
 - 🔄 **Changement de méthode en direct** : basculez entre **Officiel FFT**, **Façon Belote** et **Ultra-simplifié** à tout moment en cours de partie — toutes les donnes sont recalculées instantanément à partir des données brutes.
-- 📷 **Scanner de cartes IA sur l’appareil** : étalez un pli à plat, prenez une photo, bénéficiez d’un contrôle qualité immédiat (flou, lumière, reflet, nombre de cartes), d’un récapitulatif éditable carte par carte, et d’un **mode vérification double pli** contrôlant les 78 cartes / 91 points / 3 bouts localement dans le navigateur (zéro envoi serveur).
+- 📷 **Compteur de cartes & Scanner IA (Bêta)** : pointez bouts (`21`, `1`, `★`), figures (`R/D/C/V`) et petites cartes pour un calcul exact sur 91 points, avec **double vérification des 2 tas** (`78 cartes / 91 points / 3 bouts`) et une option expérimentale de photo IA locale dans le navigateur (zéro envoi serveur).
 - 🔗 **Partage sans serveur** : toute la partie compressée dans un seul lien (`#g=…`).
 
 ---
@@ -89,11 +89,12 @@ npm run study
 
 ---
 
-## 📷 Scanner de cartes IA local (sur l’appareil)
+## 📷 Compteur de cartes & Photo IA locale (Bêta)
 
-1. **Contrôle qualité instantané** : détecte flou, manque de lumière, reflets et nombre de cartes anormal avant de lancer l’IA.
-2. **Modèles locaux WebGPU/WASM** : `FastVLM-0.5B-ONNX` (~350 Mo) ou `Qwen2-VL-2B-Instruct` (~1,3 Go) dans un Web Worker, mis en cache hors-ligne après le premier chargement. Mode **Compter au clic** disponible instantanément sans téléchargement.
-3. **Vérification double pli (optionnelle)** : scannez le second tas pour contrôler l’égalité exacte `78 cartes / 91 points / 3 bouts / 4 honneurs par rang`.
+Ouvrez **Compter ou scanner les cartes** en phase Résultat :
+1. **Compteur interactif instantané (100 % hors-ligne et fiable)** : pointez les bouts (`21`, `1 Petit`, `★ Excuse`), figures (`R`, `D`, `C`, `V`) et petites cartes (`+1/+5/+10`) pour un calcul immédiat et exact sur 91 points avec contrôle des multiples de plis.
+2. **Double vérification des 2 tas (`78 / 91 / 3`)** : activez la **double vérification** (ou touchez le second tas) pour contrôler l’égalité exacte `78 cartes / 91 points / 3 bouts / 4 honneurs par rang` entre Attaque et Défense.
+3. **Photo IA locale (Bêta expérimentale, zéro envoi serveur)** : dépliez **Photo IA locale (Bêta)** pour lancer un contrôle qualité photo instantané (flou, lumière, reflets) puis un modèle WebGPU/WASM local (`LFM2.5-VL-450M-ONNX` ~360 Mo ou `Qwen3-VL-2B-Instruct-ONNX` ~1,5 Go via Transformers.js). *Les petits modèles vision dans le navigateur restent expérimentaux sur un étalage de 15 à 50 cartes de Tarot : vérifiez toujours le décompte ci-dessus après photo.*
 
 ---
 

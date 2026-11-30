@@ -23,7 +23,7 @@ let activeDevice = 'wasm';
 async function hasWebGPU() {
   try {
     if (typeof navigator === 'undefined' || !navigator.gpu) return false;
-    const adapter = await navigator.gpu.requestAdapter();
+    const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
     return !!adapter;
   } catch {
     return false;
@@ -51,13 +51,26 @@ async function ensureModel(modelId) {
 
   self.postMessage({ type: 'status', phase: 'loading', modelId: spec.id, device: activeDevice });
 
+  const fileProgress = new Map();
+  let lastPct = -1;
+  let lastEmit = 0;
   const progress_callback = (info) => {
-    if (info && typeof info.progress === 'number') {
-      self.postMessage({
-        type: 'progress',
-        file: info.file || '',
-        progress: Math.round(info.progress),
-      });
+    if (!info || !info.file) return;
+    if (typeof info.loaded === 'number' && typeof info.total === 'number' && info.total > 0) {
+      fileProgress.set(info.file, { loaded: info.loaded, total: info.total });
+      let sumL = 0;
+      let sumT = 0;
+      for (const v of fileProgress.values()) {
+        sumL += v.loaded;
+        sumT += v.total;
+      }
+      const pct = Math.min(100, Math.round((100 * sumL) / sumT));
+      const now = Date.now();
+      if (pct !== lastPct && (now - lastEmit >= 250 || pct === 100)) {
+        lastPct = pct;
+        lastEmit = now;
+        self.postMessage({ type: 'progress', file: info.file, progress: pct });
+      }
     }
   };
 
@@ -70,9 +83,7 @@ async function ensureModel(modelId) {
   };
 
   try {
-    if (spec.key === 'qwen2vl' && lib.Qwen2VLForConditionalGeneration) {
-      model = await lib.Qwen2VLForConditionalGeneration.from_pretrained(spec.id, loadOpts);
-    } else if (lib.AutoModelForImageTextToText) {
+    if (lib.AutoModelForImageTextToText) {
       model = await lib.AutoModelForImageTextToText.from_pretrained(spec.id, loadOpts);
     } else {
       model = await lib.AutoModelForVision2Seq.from_pretrained(spec.id, loadOpts);
@@ -93,7 +104,7 @@ async function ensureModel(modelId) {
   return { processor, model, device: activeDevice };
 }
 
-async function runScan({ modelId, imageBlob, expectedCards }) {
+async function runScan({ id = null, modelId, imageBlob, expectedCards }) {
   const lib = await ensureRuntime();
   const spec = VISION_MODELS.find((m) => m.id === modelId) || VISION_MODELS[0];
   const { processor: proc, model: mdl, device } = await ensureModel(spec.id);
@@ -102,7 +113,7 @@ async function runScan({ modelId, imageBlob, expectedCards }) {
 
   const rawImage = await lib.RawImage.fromBlob(imageBlob);
   // Keep crisp enough to read corner indices without blowing WebGPU memory
-  const maxSide = spec.key === 'qwen2vl' ? 784 : 768;
+  const maxSide = spec.key === 'qwen3vl' ? 784 : 768;
   const scale = Math.min(1, maxSide / Math.max(rawImage.width, rawImage.height));
   const image =
     scale < 1
@@ -110,30 +121,28 @@ async function runScan({ modelId, imageBlob, expectedCards }) {
       : rawImage;
 
   const promptText = buildTarotVisionPrompt(expectedCards);
+  const messages = [
+    {
+      role: 'user',
+      content: [
+        { type: 'image' },
+        { type: 'text', text: promptText },
+      ],
+    },
+  ];
+  const prompt = proc.apply_chat_template(messages, { add_generation_prompt: true });
   let inputs;
-
-  if (spec.key === 'fastvlm') {
-    const messages = [{ role: 'user', content: `<image>${promptText}` }];
-    const prompt = proc.apply_chat_template(messages, { add_generation_prompt: true });
-    inputs = await proc(image, prompt, { add_special_tokens: false });
-  } else {
-    const messages = [
-      {
-        role: 'user',
-        content: [
-          { type: 'image' },
-          { type: 'text', text: promptText },
-        ],
-      },
-    ];
-    const prompt = proc.apply_chat_template(messages, { add_generation_prompt: true });
-    inputs = await proc(prompt, image);
+  try {
+    inputs = spec.imageFirst ? await proc(image, prompt) : await proc(prompt, image);
+  } catch {
+    inputs = spec.imageFirst ? await proc(prompt, image) : await proc(image, prompt);
   }
 
   const outputs = await mdl.generate({
     ...inputs,
-    max_new_tokens: 240,
+    max_new_tokens: 180,
     do_sample: false,
+    repetition_penalty: 1.12,
   });
 
   const inputLen = inputs.input_ids ? inputs.input_ids.dims.at(-1) : 0;
@@ -143,8 +152,10 @@ async function runScan({ modelId, imageBlob, expectedCards }) {
 
   self.postMessage({
     type: 'result',
+    id,
     device,
     modelId: spec.id,
+    rawText: decoded,
     parsed,
   });
 }
@@ -156,11 +167,12 @@ self.addEventListener('message', async (event) => {
       await runScan(msg);
     } else if (msg.type === 'preload') {
       await ensureModel(msg.modelId);
-      self.postMessage({ type: 'ready', modelId: loadedModelId, device: activeDevice });
+      self.postMessage({ type: 'ready', id: msg.id || null, modelId: loadedModelId, device: activeDevice });
     }
   } catch (err) {
     self.postMessage({
       type: 'error',
+      id: msg.id || null,
       message: err && err.message ? err.message : String(err),
     });
   }

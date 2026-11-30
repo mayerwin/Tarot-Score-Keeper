@@ -41,7 +41,7 @@ Real French Tarot evenings never fit inside a rigid spreadsheet:
 **Le Tarot was built for the real card table:**
 - 📶 **100% Offline-First (PWA)**: Zero runtime dependencies, self-hosted fonts, content-addressed Service Worker precache.
 - 🔄 **Live Mid-Game Scoring Switcher**: Switch between **Official FFT**, **Belote-style**, and **Ultra-Simplified** at any moment — every deal recomputes instantaneously from its raw atomic data.
-- 📷 **On-Device Vision AI Card Scanner**: Lay one pile flat, snap a photo, get instant blur/lighting/glare & card-count quality checks, a gorgeous card-by-card editable recap, and an optional **Two-Pile Verification Mode** checking exact 78-card / 91-point / 3-oudler invariants locally in your browser (zero server upload).
+- 📷 **Card Counter & Experimental AI Photo Scanner**: Tap oudlers (`21`, `1`, `★`), honors (`R/D/C/V`), and low cards for an instant, mathematically checked 91-point count — with an optional **Two-Pile Verification Mode** (`78 cards / 91 points / 3 oudlers`) and an opt-in local WebGPU Vision AI beta (`LFM2.5-VL` / `Qwen3-VL`, zero server upload).
 - 🔗 **Zero-Server Sharing**: Compress an entire finished game (players, deals, bonuses, rules) into one compact URL fragment (`#g=…`).
 
 ---
@@ -91,12 +91,12 @@ npm run study
 
 ---
 
-## 📷 On-Device Vision AI Card Scanner
+## 📷 Card Counter & On-Device Vision AI (Beta)
 
-Open **Scan cards** during the Result phase:
-1. **Instant Stage-1 Quality Gate (Pure JS)**: Checks resolution, Laplacian sharpness (blur), brightness, flash glare, and visible card-region count *before* running AI — warning immediately if a photo is too dark, blurry, glared, or missing cards.
-2. **Client-Side Vision AI (Opt-In, Zero Upload)**: Runs `FastVLM-0.5B-ONNX` (~350 MB, default) or `Qwen2-VL-2B-Instruct` (~1.3 GB) locally in a Web Worker via WebGPU/WASM (Transformers.js) and caches weights offline after first download. You can also tap **Count by tap** for an instant offline manual card counter.
-3. **Interactive Recap & Two-Pile Verification**: Shows every recognized Oudler (`21`, `1 Petit`, `★ Excuse`), court card (`R`, `D`, `C`, `V`), and low-card count with one-tap +/- corrections. Enable **Two-pile verification mode** (or tap **Also scan other pile**) to verify exact `78 cards / 91 points / 3 oudlers / 4 of each honor` invariants for high confidence.
+Open **Count or scan the cards** during the Result phase:
+1. **Instant Interactive Card Counter (100% Offline & Reliable)**: Tap any Oudler (`21`, `1 Petit`, `★ Excuse`), court card (`R`, `D`, `C`, `V`), and low-card count (with `+1/+5/+10` chips) for an immediate, exact 91-point breakdown and trick-multiple check.
+2. **Two-Pile Cross-Verification (`78 / 91 / 3`)**: Toggle **Two-pile verification mode** (or tap **Also scan other pile**) to verify exact `78 cards / 91 points / 3 oudlers / 4 of each honor` invariants across Attack and Defense.
+3. **Experimental Local Vision AI (Opt-In, Zero Upload)**: Expand **On-device AI photo scan (Beta)** to run a pure-JS photo quality gate (blur/darkness/glare/resolution) followed by local WebGPU/WASM inference (`LFM2.5-VL-450M-ONNX` ~360 MB or `Qwen3-VL-2B-Instruct-ONNX` ~1.5 GB via Transformers.js). *Note: small client-side browser VLMs are still experimental on full 15–50 card Tarot spreads, so always review and adjust the tally above after scanning.*
 
 ---
 

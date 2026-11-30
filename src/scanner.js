@@ -26,16 +26,18 @@ export const CARD_VALUES = Object.freeze({
 /** Available client-side ONNX Vision-Language Models (hosted on Hugging Face, cached locally). */
 export const VISION_MODELS = Object.freeze([
   {
-    id: 'onnx-community/FastVLM-0.5B-ONNX',
-    key: 'fastvlm',
-    sizeLabel: '~350 MB',
-    dtype: { embed_tokens: 'fp16', vision_encoder: 'q4', decoder_model_merged: 'q4' },
+    id: 'onnx-community/LFM2.5-VL-450M-ONNX',
+    key: 'lfm25vl',
+    sizeLabel: '~360 MB',
+    imageFirst: true,
+    dtype: { embed_tokens: 'q4', vision_encoder: 'q4', decoder_model_merged: 'q4' },
   },
   {
-    id: 'onnx-community/Qwen2-VL-2B-Instruct',
-    key: 'qwen2vl',
-    sizeLabel: '~1.3 GB',
-    dtype: 'q4',
+    id: 'onnx-community/Qwen3-VL-2B-Instruct-ONNX',
+    key: 'qwen3vl',
+    sizeLabel: '~1.5 GB',
+    imageFirst: false,
+    dtype: { embed_tokens: 'q4', vision_encoder: 'q4', decoder_model_merged: 'q4' },
   },
 ]);
 
@@ -262,24 +264,17 @@ export function analyzeImageQuality({ rgba, width, height, origWidth = width, or
 export function buildTarotVisionPrompt(expectedCards = null) {
   const hintLine =
     expectedCards !== null
-      ? `There should be approximately ${expectedCards} cards in this pile.\n`
+      ? `There should be approximately ${expectedCards} cards in this pile. `
       : '';
   return (
     'You are counting French Tarot (78-card deck) cards laid flat on a table. ' +
     hintLine +
-    'Inspect every visible card carefully and return ONLY valid JSON with these exact keys:\n' +
-    '{\n' +
-    '  "oudlers": [], // list any of "21", "1", "excuse" visible (21 of trumps, 1/Petit of trumps, Excuse/Fool with star)\n' +
-    '  "kings": 0, // number of Kings (R / Roi / K), 0 to 4\n' +
-    '  "queens": 0, // number of Queens (D / Dame / Q), 0 to 4\n' +
-    '  "knights": 0, // number of Knights/Cavaliers (C / Cavalier), 0 to 4\n' +
-    '  "jacks": 0, // number of Jacks/Valets (V / Valet / J), 0 to 4\n' +
-    '  "low_cards": 0, // number of all other cards (suit pips 1-10 and trumps 2-20)\n' +
-    '  "total_cards": 0, // total number of cards visible in the photo\n' +
-    '  "quality": "good", // "good", "fair", or "poor" (if blurry, cut off, or heavily overlapping)\n' +
-    '  "notes": "" // short note if any card is obscured or uncertain\n' +
-    '}\n' +
-    'Return ONLY the JSON object, no other text.'
+    'Top-left corner codes: R = King (0-4), D = Queen (0-4), C = Knight (0-4), V = Jack (0-4), ' +
+    'star = Excuse, 21 = Trump 21, 1 without a suit symbol = Trump 1 (Petit). ' +
+    'All other suit pips (1-10 with spade/heart/diamond/club) and trumps 2-20 are low_cards. ' +
+    'Reply ONLY with a single valid JSON object (no comments, no extra prose) containing keys: ' +
+    'oudlers (array subset of "21", "1", "excuse"), kings, queens, knights, jacks, low_cards, total_cards (all integers), ' +
+    'and quality ("good", "fair", or "poor").'
   );
 }
 
@@ -292,7 +287,7 @@ export function parseScanOutput(text) {
     return { ok: false, pile: emptyPile(), modelQuality: 'poor', raw: '' };
   }
 
-  // Extract first JSON object (handles ```json ... ``` fences or preamble)
+  // Extract first JSON object (handles ```json ... ``` fences, JS comments, or trailing commas)
   const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
   const candidate = fenced ? fenced[1] : text;
   const start = candidate.indexOf('{');
@@ -301,9 +296,14 @@ export function parseScanOutput(text) {
     return { ok: false, pile: emptyPile(), modelQuality: 'poor', raw: text };
   }
 
+  const cleaned = candidate
+    .slice(start, end + 1)
+    .replace(/^\s*\/\/.*$/gm, '')
+    .replace(/,\s*([}\]])/g, '$1');
+
   let obj;
   try {
-    obj = JSON.parse(candidate.slice(start, end + 1));
+    obj = JSON.parse(cleaned);
   } catch {
     return { ok: false, pile: emptyPile(), modelQuality: 'poor', raw: text };
   }

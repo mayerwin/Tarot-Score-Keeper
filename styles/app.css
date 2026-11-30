@@ -2370,7 +2370,7 @@ button.phase.is-complete:hover {
    before it happened to end. */
 .legend {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
   gap: 0;
   border-top: 1px solid var(--line-2);
 }
@@ -3451,15 +3451,70 @@ button.phase.is-complete:hover {
   font-variant-numeric: tabular-nums;
 }
 
-/* ---- Deal timeline outcome colours ---- */
+/* ---- Deal timeline (capped bar widths so 1–4 deals never stretch weirdly!) ---- */
+
+.timeline {
+  grid-auto-columns: minmax(0, 2.35rem);
+  justify-content: start;
+  gap: 0.25rem;
+}
+
+.timeline::after {
+  content: '';
+  position: absolute;
+  left: var(--s4);
+  right: var(--s4);
+  bottom: calc(var(--s3) + 1rem);
+  height: 2px;
+  background: var(--line);
+  pointer-events: none;
+}
+
+.timeline.stairs--dense::after {
+  bottom: var(--s3);
+}
+
+.timeline.stairs--mini {
+  grid-auto-columns: minmax(0, 1.85rem);
+  gap: 0.25rem;
+  padding: var(--s2) var(--s4) var(--s3);
+}
+
+.timeline.stairs--mini::after {
+  bottom: var(--s3);
+}
+
+.timeline .stairs__step {
+  z-index: 1;
+}
+
+.timeline .stairs__bar {
+  border-radius: 0.25rem 0.25rem 0.125rem 0.125rem;
+  border: 1.5px solid var(--line-strong);
+  border-bottom-width: 2px;
+}
+
+.timeline .stairs__step.is-current {
+  background: none;
+}
+
+.timeline .stairs__step.is-current::before {
+  top: 0.0625rem;
+}
+
+.timeline .stairs__step.is-current .stairs__bar {
+  background: var(--brass-soft);
+  border: 2px solid var(--brass);
+  box-shadow: var(--shadow-brass);
+}
 
 .timeline .stairs__step.is-won .stairs__bar {
-  background: linear-gradient(to top, color-mix(in srgb, var(--good) 75%, transparent), var(--good));
+  background: linear-gradient(to top, color-mix(in srgb, var(--good) 78%, transparent), var(--good));
   border-color: var(--good);
 }
 
 .timeline .stairs__step.is-lost .stairs__bar {
-  background: linear-gradient(to top, color-mix(in srgb, var(--bad) 72%, transparent), var(--bad));
+  background: linear-gradient(to top, color-mix(in srgb, var(--bad) 75%, transparent), var(--bad));
   border-color: var(--bad);
 }
 
@@ -3486,35 +3541,107 @@ button.phase.is-complete:hover {
   color: #fff;
 }
 
+.plan.is-done .plan__bid.is-passed {
+  background: var(--sunk);
+  border-color: var(--line-strong);
+  color: var(--ink-3);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.scanner .btnrow {
+  flex-wrap: wrap;
+}
+
+.scanner .btnrow > .btn {
+  min-width: 0;
+}
+
 .plan__outcome {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   font-size: var(--t-small);
 }
 
-/* ---- Card Scanner Sheet ---- */
+/* ---- Prominent Scan Cards CTA Banner ---- */
 
-.scanhead {
-  display: flex;
+.scancta {
+  display: grid;
+  grid-template-columns: 2.75rem minmax(0, 1fr) 1.125rem;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--s2);
-  margin-bottom: var(--s2);
+  gap: var(--s3);
+  width: 100%;
+  padding: var(--s3) var(--pad-x);
+  text-align: start;
+  color: inherit;
+  background: linear-gradient(
+    135deg,
+    var(--brass-soft) 0%,
+    color-mix(in srgb, var(--brass-wash) 70%, var(--panel)) 100%
+  );
+  transition: background var(--fast) var(--ease);
 }
 
-.scanhead .picker__label {
-  margin-bottom: 0;
+.scancta:hover {
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--brass) 22%, var(--panel)) 0%,
+    var(--brass-soft) 100%
+  );
 }
 
-.scanbtn {
-  border-color: var(--brass-edge);
+.scancta__icon {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: var(--radius);
+  background: linear-gradient(to bottom, var(--brass), var(--brass-strong));
+  color: var(--on-brass);
+  box-shadow: var(--shadow-brass);
+  flex: 0 0 auto;
+}
+
+.scancta__icon svg {
+  width: 1.35rem;
+  height: 1.35rem;
+}
+
+.scancta__body {
+  display: grid;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.scancta__body strong {
+  font-family: var(--font-display);
+  font-size: var(--t-lead);
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.2;
+}
+
+.scancta__body small {
+  font-size: var(--t-small);
+  font-weight: 500;
+  color: var(--ink-3);
+  line-height: 1.3;
+}
+
+.scancta__go {
+  width: 1.125rem;
+  height: 1.125rem;
   color: var(--brass-strong);
-  background: var(--brass-wash);
-}
-
-.scanbtn svg {
-  width: 1rem;
-  height: 1rem;
 }
 
 .scanner {
@@ -3629,4 +3756,44 @@ button.phase.is-complete:hover {
   color: var(--bad);
   display: grid;
   gap: var(--s1);
+}
+
+.scanaibox__head {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s3) var(--pad-x);
+  cursor: pointer;
+  list-style: none;
+  font-size: var(--t-small);
+  font-weight: 700;
+  color: var(--ink-2);
+}
+
+.scanaibox__head::-webkit-details-marker {
+  display: none;
+}
+
+.scanaibox__head > svg:first-child {
+  width: 1.125rem;
+  height: 1.125rem;
+  color: var(--brass-strong);
+  flex: 0 0 auto;
+}
+
+.scanaibox__title {
+  flex: 1;
+  min-width: 0;
+}
+
+.scanaibox__chev {
+  width: 1rem;
+  height: 1rem;
+  color: var(--ink-4);
+  flex: 0 0 auto;
+  transition: transform var(--fast) var(--ease);
+}
+
+.scanaibox[open] .scanaibox__chev {
+  transform: rotate(90deg);
 }

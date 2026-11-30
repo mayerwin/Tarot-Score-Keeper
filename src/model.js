@@ -944,6 +944,7 @@ export function insertDeal(game, at) {
   const index = clamp(Math.round(at), 0, game.deals.length);
   const deal = makeDeal();
   game.deals.splice(index, 0, deal);
+  if (game.targetDeals > 0) game.targetDeals = game.deals.filter((d) => d.phase !== PHASE.SKIPPED).length;
   syncEntries(game);
   normalizeDealers(game);
   applyAutoMort(game);
@@ -963,6 +964,7 @@ export function duplicateDeal(game, index) {
 export function removeDeal(game, index) {
   if (index < 0 || index >= game.deals.length) return false;
   game.deals.splice(index, 1);
+  if (game.targetDeals > 0) game.targetDeals = Math.max(1, game.deals.filter((d) => d.phase !== PHASE.SKIPPED).length);
   normalizeDealers(game);
   applyAutoMort(game);
   return true;

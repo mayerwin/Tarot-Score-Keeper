@@ -117,6 +117,7 @@ export function openCardScannerSheet(game, deal) {
   const ui = {
     activeSide: initialSide, // 'attack' | 'defense'
     dualMode: false, // optional testing / high-confidence 2-pile mode
+    aiOpen: false, // experimental client-side Vision AI panel (collapsed by default)
     modelId: S.VISION_MODELS[0].id,
     busy: false,
     progressText: '',
@@ -241,7 +242,7 @@ export function openCardScannerSheet(game, deal) {
               otherPts: formatNumber(sum.complementPoints),
             })
           ),
-          won !== null
+          won !== null && sum.totalCards > 0
             ? el('span', {
                 class: ['pill', won ? 'pill--live' : 'pill--warn'],
                 text: won
@@ -266,7 +267,7 @@ export function openCardScannerSheet(game, deal) {
       if (d.modelNotes) {
         card.appendChild(el('div', { class: 'panel__pad panel__pad--top0' }, status('info', 'info', d.modelNotes)));
       }
-      if (!singleCheck.ok) {
+      if (slot.scanned && !singleCheck.ok) {
         const warnMsg = singleCheck.warnings
           .map((w) =>
             t(`scanner.warn.${w.code}`, {
@@ -439,19 +440,7 @@ export function openCardScannerSheet(game, deal) {
 
       container.appendChild(sheetHeader(t('scanner.title'), t('scanner.subtitle')));
 
-      // Controls panel: Pile side + Dual-pile verification toggle + Model picker
-      const fileInput = el('input', {
-        type: 'file',
-        accept: 'image/*',
-        capture: 'environment',
-        class: 'sr-only',
-        onChange: (event) => {
-          const file = event.target.files && event.target.files[0];
-          if (file) runAIOnBlob(ui.activeSide, file, false);
-          event.target.value = '';
-        },
-      });
-
+      // Top controls panel: Pile side + Dual-pile 78/91 verification toggle
       const controls = panel(
         el(
           'div',
@@ -483,100 +472,15 @@ export function openCardScannerSheet(game, deal) {
               redraw();
             },
           }),
-          el('p', { class: 'hint', text: t('scanner.dualMode.hint') }),
-          seg({
-            block: true,
-            label: t('scanner.model'),
-            value: ui.modelId,
-            onChange: (v) => {
-              ui.modelId = v;
-              redraw();
-            },
-            options: S.VISION_MODELS.map((m) => ({
-              value: m.id,
-              label: `${t(`scanner.model.${m.key}`)} (${m.sizeLabel})`,
-            })),
-          }),
-          fileInput,
-          el(
-            'div',
-            { class: 'btnrow' },
-            el(
-              'button',
-              {
-                type: 'button',
-                class: 'btn btn--primary btn--inrow',
-                disabled: ui.busy,
-                onClick: () => fileInput.click(),
-              },
-              icon('sparkle'),
-              el('span', {
-                text: slot.scanned
-                  ? t('scanner.retake', { side: t(`role.${ui.activeSide}`) })
-                  : t('scanner.snap', { side: t(`role.${ui.activeSide}`) }),
-              })
-            ),
-            !slot.scanned
-              ? el('button', {
-                  type: 'button',
-                  class: 'btn btn--ghost btn--inrow btn--hug',
-                  disabled: ui.busy,
-                  text: t('scanner.manualTap'),
-                  onClick: () => {
-                    slot.scanned = true;
-                    redraw();
-                  },
-                })
-              : null
-          )
+          el('p', { class: 'hint', text: t('scanner.dualMode.hint') })
         )
       );
       container.appendChild(controls);
 
-      // Busy / download progress status
-      if (ui.busy) {
-        container.appendChild(el('div', { class: 'spaced--sm' }, status('info', 'clock', ui.progressText || t('scanner.status.analyzing'))));
-      }
+      // Instant, 100%-reliable interactive card counter (always ready immediately!)
+      container.appendChild(el('div', { class: 'spaced--sm' }, renderRecapCard(ui.activeSide)));
 
-      // Immediate poor-photo rejection gate
-      if (!ui.busy && slot.data.quality && slot.data.quality.level === 'poor' && !slot.scanned) {
-        container.appendChild(
-          el(
-            'div',
-            { class: 'spaced--sm stack' },
-            status('bad', 'alert', `${t('scanner.quality.poor')} ${formatQualityIssues(slot.data.quality)}`),
-            el(
-              'div',
-              { class: 'btnrow' },
-              el('button', {
-                type: 'button',
-                class: 'btn btn--primary btn--inrow',
-                text: t('scanner.retakeBtn'),
-                onClick: () => fileInput.click(),
-              }),
-              el('button', {
-                type: 'button',
-                class: 'btn btn--ghost btn--inrow',
-                text: t('scanner.scanAnyway'),
-                onClick: () => {
-                  if (slot.blob) runAIOnBlob(ui.activeSide, slot.blob, true);
-                },
-              })
-            )
-          )
-        );
-      }
-
-      if (ui.errorText) {
-        container.appendChild(el('div', { class: 'spaced--sm' }, status('warn', 'alert', ui.errorText)));
-      }
-
-      // Gorgeous card-by-card recap for the active pile
-      if (slot.scanned) {
-        container.appendChild(el('div', { class: 'spaced--sm' }, renderRecapCard(ui.activeSide)));
-      }
-
-      // Optional one-tap button to also scan the other pile for 78-card / 91-point cross-verification!
+      // Optional one-tap button to also count/scan the other pile for 78-card / 91-point cross-verification!
       const other = otherSideOf(ui.activeSide);
       if (slot.scanned && !ui.piles[other].scanned) {
         container.appendChild(
@@ -601,13 +505,117 @@ export function openCardScannerSheet(game, deal) {
         );
       }
 
-      // Dual-pile cross-check panel whenever BOTH piles have been scanned
+      // Dual-pile cross-check panel whenever BOTH piles have been counted/scanned
       let crossCheck = null;
       if (bothScanned) {
         const rendered = renderCrossCheckPanel();
         crossCheck = rendered.checkRes;
         container.appendChild(el('div', { class: 'spaced--sm' }, rendered.box));
       }
+
+      // Experimental client-side Vision AI section (honest beta disclosure)
+      const fileInput = el('input', {
+        type: 'file',
+        accept: 'image/*',
+        capture: 'environment',
+        class: 'sr-only',
+        onChange: (event) => {
+          const file = event.target.files && event.target.files[0];
+          if (file) {
+            ui.aiOpen = true;
+            runAIOnBlob(ui.activeSide, file, false);
+          }
+          event.target.value = '';
+        },
+      });
+
+      const aiBody = el(
+        'div',
+        { class: 'panel__pad panel__pad--border stack' },
+        status('warn', 'alert', t('scanner.aiBeta.warn')),
+        seg({
+          block: true,
+          label: t('scanner.model'),
+          value: ui.modelId,
+          onChange: (v) => {
+            ui.modelId = v;
+            redraw();
+          },
+          options: S.VISION_MODELS.map((m) => ({
+            value: m.id,
+            label: `${t(`scanner.model.${m.key}`)} (${m.sizeLabel})`,
+          })),
+        }),
+        fileInput,
+        el(
+          'button',
+          {
+            type: 'button',
+            class: 'btn btn--ghost btn--block',
+            disabled: ui.busy,
+            onClick: () => fileInput.click(),
+          },
+          icon('camera'),
+          el('span', {
+            text: slot.thumbUrl
+              ? t('scanner.retake', { side: t(`role.${ui.activeSide}`) })
+              : t('scanner.snap', { side: t(`role.${ui.activeSide}`) }),
+          })
+        )
+      );
+
+      if (ui.busy) {
+        aiBody.appendChild(status('info', 'clock', ui.progressText || t('scanner.status.analyzing')));
+      }
+
+      if (!ui.busy && slot.data.quality && slot.data.quality.level === 'poor' && !slot.scanned) {
+        aiBody.appendChild(status('bad', 'alert', `${t('scanner.quality.poor')} ${formatQualityIssues(slot.data.quality)}`));
+        aiBody.appendChild(
+          el(
+            'div',
+            { class: 'btnrow' },
+            el('button', {
+              type: 'button',
+              class: 'btn btn--primary btn--inrow',
+              text: t('scanner.retakeBtn'),
+              onClick: () => fileInput.click(),
+            }),
+            el('button', {
+              type: 'button',
+              class: 'btn btn--ghost btn--inrow',
+              text: t('scanner.scanAnyway'),
+              onClick: () => {
+                if (slot.blob) runAIOnBlob(ui.activeSide, slot.blob, true);
+              },
+            })
+          )
+        );
+      }
+
+      if (ui.errorText) {
+        aiBody.appendChild(status('warn', 'alert', ui.errorText));
+      }
+
+      const aiDetails = el(
+        'details',
+        {
+          class: 'panel scanaibox spaced--sm',
+          open: ui.aiOpen || ui.busy || !!ui.errorText ? '' : null,
+          onToggle: (event) => {
+            ui.aiOpen = event.target.open;
+          },
+        },
+        el(
+          'summary',
+          { class: 'scanaibox__head' },
+          icon('camera'),
+          el('span', { class: 'scanaibox__title', text: t('scanner.aiBeta.title') }),
+          el('span', { class: 'pill pill--warn', text: t('scanner.aiBeta.badge') }),
+          icon('chevronRight', { class: 'scanaibox__chev' })
+        ),
+        aiBody
+      );
+      container.appendChild(aiDetails);
 
       // Determine final Attack oudlers & Attack points to apply
       const canApply = ui.dualMode ? bothScanned : ui.piles.attack.scanned || ui.piles.defense.scanned;
@@ -631,7 +639,7 @@ export function openCardScannerSheet(game, deal) {
           { class: 'btnrow btnrow--spaced' },
           el('button', {
             type: 'button',
-            class: 'btn btn--ghost',
+            class: 'btn btn--ghost btn--hug',
             text: t('common.cancel'),
             onClick: () => close(),
           }),

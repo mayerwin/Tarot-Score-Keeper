@@ -159,6 +159,14 @@ test('parseScanOutput handles clean JSON, markdown fences, French keys, inferred
   assert.deepEqual(r2.pile.oudlers, ['1']);
   assert.equal(r2.pile.lowCards, 18); // 25 - (1+3+2+1+0)
 
+  // Tolerates accidental JS line comments or trailing commas from small VLMs
+  const commented = '{\n  // oudlers\n  "oudlers": ["21",],\n  "kings": 1,\n  "queens": 0,\n  "knights": 0,\n  "jacks": 0,\n  "low_cards": 10,\n}';
+  const r3 = parseScanOutput(commented);
+  assert.equal(r3.ok, true);
+  assert.deepEqual(r3.pile.oudlers, ['21']);
+  assert.equal(r3.pile.kings, 1);
+  assert.equal(r3.pile.lowCards, 10);
+
   // Garbage rejected cleanly
   assert.equal(parseScanOutput('not json at all').ok, false);
   assert.equal(parseScanOutput('').ok, false);

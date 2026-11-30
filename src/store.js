@@ -384,6 +384,8 @@ export function setOudlers(oudlers) {
     const target = M.targetForOudlers(deal.oudlers);
     if (target !== null && Number.isFinite(deal.takerPoints)) {
       deal.attackWon = deal.takerPoints >= target;
+    } else {
+      deal.attackWon = null;
     }
   });
 }
@@ -397,6 +399,8 @@ export function setTakerPoints(points) {
     const target = M.targetForOudlers(deal.oudlers);
     if (target !== null && clean !== null) {
       deal.attackWon = clean >= target;
+    } else {
+      deal.attackWon = null;
     }
   });
 }

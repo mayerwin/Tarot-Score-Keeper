@@ -356,13 +356,13 @@ export function scoringPanel({ cfg, playerCount = 5, locked = false, onChange, o
         el('div', { class: 'methodcard__exhead', text: t('scoring.example.head', { n: formatNumber(n) }) }),
         exampleLine(
           m === 'simple'
-            ? t('scoring.example.simpleWin', { mult: formatNumber(cfg.multGarde) })
+            ? t('scoring.example.simpleWin', { mult: formatNumber(cfg.simpleScaleByContract ? cfg.multGarde : 1) })
             : t('scoring.example.made', { mult: formatNumber(cfg.multGarde) }),
           exWin
         ),
         exampleLine(
           m === 'simple'
-            ? t('scoring.example.simpleLose', { mult: formatNumber(cfg.multGarde) })
+            ? t('scoring.example.simpleLose', { mult: formatNumber(cfg.simpleScaleByContract ? cfg.multGarde : 1) })
             : t('scoring.example.failed', { mult: formatNumber(cfg.multGarde) }),
           exLose
         )
