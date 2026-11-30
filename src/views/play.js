@@ -1,0 +1,993 @@
+/**
+ * The active deal view — where Tarot is actually scored.
+ *
+ * Explicit two-phase rhythm for every Tarot deal:
+ *   1. Contract  pick the Taker, the Bid (Prise / Garde / Garde Sans / Garde
+ *                Contre), and optionally the Called King reminder at 5+ players
+ *                (or record an "All pass" to advance the deal).
+ *   2. Result    pick the Partner (at 5+ players), enter Oudlers & Card Points
+ *                (from either Attack's or Defense's pile — or simply tap Won /
+ *                Lost in Ultra-Simplified mode), add any Bonuses (Petit au
+ *                bout, Poignée, Chelem, Misère), verify the live score preview
+ *                for every seat, and record the deal.
+ */
+
+import { el, icon } from './../dom.js';
+import { formatNumber, formatSigned, t } from './../i18n.js';
+import { toast } from './../sheet.js';
+import * as M from './../model.js';
+import * as store from './../store.js';
+import { badge, dealTimeline, heading, hint, panel, pip, points, status } from './../ui.js';
+import { openDealSheet, openPlayerDealSheet } from './dealsheet.js';
+import { openCardScannerSheet } from './scanner.js';
+
+const SUIT_GLYPH = { spades: '♠', hearts: '♥', diamonds: '♦', clubs: '♣' };
+
+/** Session-local flag for optional exact points disclosure inside Ultra-Simplified mode. */
+let showExactInSimple = false;
+
+function phaseBar(phase) {
+  const isContract = phase === M.PHASE.CONTRACT;
+
+  const step1 = isContract
+    ? el(
+        'div',
+        { class: 'phase', 'aria-current': 'step' },
+        el('span', { class: 'phase__num', text: '1' }),
+        el('span', { text: t('play.phase.contract') })
+      )
+    : el(
+        'button',
+        {
+          type: 'button',
+          class: 'phase is-complete',
+          title: t('play.result.back'),
+          'aria-label': t('play.result.back'),
+          dataset: { fk: 'phase:contract' },
+          onClick: () => store.backToContract(),
+        },
+        el('span', { class: 'phase__num' }, icon('check', { weight: 3 })),
+        el('span', { text: t('play.phase.contract') })
+      );
+
+  return el(
+    'div',
+    { class: 'phases', role: 'group', 'aria-label': t('play.step', { n: isContract ? 1 : 2 }) },
+    step1,
+    el(
+      'div',
+      { class: 'phase', 'aria-current': isContract ? null : 'step' },
+      el('span', { class: 'phase__num', text: '2' }),
+      el('span', { text: t('play.phase.result') })
+    )
+  );
+}
+
+function dealHeader(game, deal, dealIndex, phase) {
+  const dealer = M.playerById(game, deal.dealerId);
+  const lead = M.playerById(game, M.leadOf(game, deal));
+  const activeCount = M.activePlayerIds(game, deal).length;
+  const dist = M.deckDistribution(activeCount);
+
+  const sub = el('p', { class: 'roundhead__sub' });
+  if (dealer) {
+    sub.appendChild(el('span', { title: t('common.dealer') }, icon('deal'), ' ', el('b', { text: dealer.name })));
+  }
+  if (lead && (!dealer || lead.id !== dealer.id)) {
+    sub.appendChild(el('span', { title: t('common.opens') }, icon('arrowRight'), ' ', el('b', { text: lead.name })));
+  }
+  sub.appendChild(
+    el('span', {
+      class: 'modepill',
+      text: t(`scoring.mode.${game.cfg.mode}.pill`),
+    })
+  );
+
+  // Left hero badge: shows contract multiplier once a bid is chosen, or cards/hand before bidding
+  const badgeTop = deal.bid ? t(`bid.short.${deal.bid}`) : t('play.cards');
+  const badgeMain = deal.bid ? `×${formatNumber(M.bidMultiplier(deal.bid, game.cfg))}` : formatNumber(dist.hand);
+
+  const titleChildren = [
+    el('span', { text: `${t('common.deal')} ` }),
+    el('em', { text: formatNumber(dealIndex + 1) }),
+  ];
+  if (game.targetDeals > 0) {
+    titleChildren.push(el('span', { class: 'muted', text: ` / ${formatNumber(game.deals.length)}` }));
+  }
+
+  return el(
+    'section',
+    { class: 'panel roundhead' },
+    el(
+      'div',
+      { class: 'roundhead__top' },
+      el(
+        'div',
+        { class: 'cardcount' },
+        el('span', { class: 'cardcount__label', text: badgeTop }),
+        el('span', { class: 'cardcount__n', text: badgeMain })
+      ),
+      el('div', { class: 'roundhead__text' }, el('h1', { class: 'roundhead__title', tabindex: '-1' }, ...titleChildren), sub),
+      el(
+        'button',
+        {
+          type: 'button',
+          class: 'iconbtn',
+          'aria-label': t('deals.detail.title', { n: dealIndex + 1 }),
+          title: t('deals.detail.title', { n: dealIndex + 1 }),
+          dataset: { fk: 'dealtune' },
+          onClick: () => openDealSheet(dealIndex),
+        },
+        icon('tune')
+      )
+    ),
+    dealTimeline(game, dealIndex, { mini: true }),
+    phaseBar(phase)
+  );
+}
+
+/* ----------------------------------------------------- Phase 1: Contract */
+
+function contractStatus(game, deal) {
+  const st = M.contractState(game, deal);
+  if (!st.enoughPlayers) {
+    return status('bad', 'alert', t('play.contract.minPlayers', { n: M.MIN_PLAYERS }));
+  }
+  if (!st.hasTaker && !st.hasBid) {
+    const active = M.activePlayerIds(game, deal).length;
+    const dist = M.deckDistribution(active);
+    return status('info', 'info', t('play.contract.hint', { n: active, hand: dist.hand, dog: dist.dog }));
+  }
+  if (!st.hasTaker) return status('info', 'info', t('play.contract.pickTaker'));
+  if (!st.hasBid) return status('info', 'info', t('play.contract.pickBid'));
+
+  const taker = M.playerById(game, deal.takerId);
+  const kingNote =
+    M.dealHasPartnerRole(game, deal) && deal.calledKing
+      ? deal.calledKing === 'self'
+        ? ` · ${t('play.alone')}`
+        : ` · ${SUIT_GLYPH[deal.calledKing]} ${t(`suit.${deal.calledKing}`)}`
+      : '';
+  return status(
+    'ok',
+    'check',
+    t('play.contract.ready', {
+      name: taker ? taker.name : '',
+      bid: t(`bid.${deal.bid}`),
+      mult: formatNumber(M.bidMultiplier(deal.bid, game.cfg)),
+    }),
+    kingNote
+  );
+}
+
+function renderContractPhase(game, deal, dealIndex, running) {
+  const order = M.bidOrder(game, deal);
+  const needsPartner = M.dealHasPartnerRole(game, deal);
+  const fragNodes = [];
+
+  fragNodes.push(contractStatus(game, deal));
+
+  /* ---- Taker selection (players in bidding order as one ledger) ---- */
+  const list = el('section', { class: 'panel ledger' });
+  list.appendChild(
+    el('div', { class: 'colhead colhead--tarot' }, el('span', { text: '#' }), el('span', { text: t('play.contract.whoTakes') }), el('span', { text: t('common.total') }), el('span'))
+  );
+
+  for (const playerId of order) {
+    const player = M.playerById(game, playerId);
+    const entry = deal.entries[playerId];
+    const isTaker = deal.takerId === playerId;
+    const seat = M.seatIndex(game, playerId) + 1;
+
+    const marks = el('span', { class: 'entry__marks' });
+    if (entry.adj) marks.appendChild(badge('lead', null, formatSigned(entry.adj), t('play.adjust')));
+    if (entry.out) {
+      marks.appendChild(badge('out', null, t('board.absent')));
+    } else {
+      if (isTaker) marks.appendChild(badge('taker', 'star', t('role.taker')));
+      if (deal.dealerId === playerId) marks.appendChild(badge('dealer', 'deal', t('play.dealsBadge')));
+      if (M.leadOf(game, deal) === playerId && deal.dealerId !== playerId) {
+        marks.appendChild(badge('lead', 'arrowRight', t('play.opensBadge')));
+      }
+    }
+
+    if (entry.out) {
+      list.appendChild(
+        el(
+          'div',
+          { class: 'takerrow is-out' },
+          pip(player.color, seat),
+          el('span', { class: 'entry__name', text: player.name }),
+          marks,
+          el('button', {
+            type: 'button',
+            class: 'btn btn--ghost btn--inrow',
+            text: t('play.dealIn'),
+            onClick: () => store.setOut(dealIndex, playerId, false),
+          }),
+          el(
+            'button',
+            {
+              type: 'button',
+              class: 'iconbtn',
+              'aria-label': `${player.name}${t('common.joiner')}${t('common.edit')}`,
+              dataset: { fk: `entrymenu:${playerId}` },
+              onClick: () => openPlayerDealSheet(dealIndex, playerId),
+            },
+            icon('dots')
+          )
+        )
+      );
+      continue;
+    }
+
+    list.appendChild(
+      el(
+        'div',
+        { class: ['takerrow', isTaker ? 'is-selected' : null] },
+        el(
+          'button',
+          {
+            type: 'button',
+            class: 'takerrow__pick',
+            'aria-pressed': String(isTaker),
+            'aria-label': t('a11y.selectTaker', { name: player.name }),
+            dataset: { fk: `taker:${playerId}` },
+            onClick: () => store.setTaker(playerId),
+          },
+          pip(player.color, seat),
+          el('span', { class: 'takerrow__who' }, el('span', { class: 'entry__name', text: player.name }), marks),
+          el('span', { class: 'entry__score' }, el('b', { text: formatNumber(running[playerId] || 0) }))
+        ),
+        el(
+          'button',
+          {
+            type: 'button',
+            class: 'iconbtn',
+            'aria-label': `${player.name}${t('common.joiner')}${t('common.edit')}`,
+            dataset: { fk: `entrymenu:${playerId}` },
+            onClick: () => openPlayerDealSheet(dealIndex, playerId),
+          },
+          icon('dots')
+        )
+      )
+    );
+  }
+  fragNodes.push(list);
+
+  /* ---- Contract / Bid chips ---- */
+  const bidGrid = el('div', { class: 'bidgrid', role: 'group', 'aria-label': t('play.contract.bidTitle') });
+  for (const bid of M.BIDS) {
+    const selected = deal.bid === bid;
+    const mult = M.bidMultiplier(bid, game.cfg);
+    bidGrid.appendChild(
+      el(
+        'button',
+        {
+          type: 'button',
+          class: ['bidchip', selected ? 'is-selected' : null],
+          'aria-pressed': String(selected),
+          dataset: { fk: `bid:${bid}` },
+          onClick: () => store.setBid(bid),
+        },
+        el('strong', { text: t(`bid.${bid}`) }),
+        el('span', {
+          class: 'bidchip__mult',
+          text:
+            game.cfg.mode === 'simple' && !game.cfg.simpleScaleByContract
+              ? t(`bid.short.${bid}`)
+              : `×${formatNumber(mult)}`,
+        })
+      )
+    );
+  }
+  fragNodes.push(panel(el('div', { class: 'panel__pad' }, el('div', { class: 'picker__label', text: t('play.contract.bidTitle') }), bidGrid)));
+
+  /* ---- Optional Called King reminder (5+ active players) ---- */
+  if (needsPartner) {
+    const kingRow = el('div', { class: 'picker', role: 'group', 'aria-label': t('play.contract.kingTitle') });
+    for (const suit of M.KING_SUITS) {
+      const isRed = suit === 'hearts' || suit === 'diamonds';
+      kingRow.appendChild(
+        el(
+          'button',
+          {
+            type: 'button',
+            class: isRed ? 'suit--red' : null,
+            'aria-pressed': String(deal.calledKing === suit),
+            dataset: { fk: `king:${suit}` },
+            onClick: () => store.setCalledKing(suit),
+          },
+          el('span', { class: 'suitglyph', text: SUIT_GLYPH[suit] }),
+          el('span', { text: t(`suit.${suit}`) })
+        )
+      );
+    }
+    kingRow.appendChild(
+      el(
+        'button',
+        {
+          type: 'button',
+          'aria-pressed': String(deal.calledKing === 'self'),
+          dataset: { fk: 'king:self' },
+          onClick: () => store.setCalledKing('self'),
+        },
+        el('span', { text: t('play.alone') })
+      )
+    );
+
+    fragNodes.push(
+      panel(
+        el(
+          'div',
+          { class: 'panel__pad' },
+          el('div', { class: 'picker__label', text: t('play.contract.kingTitle') }),
+          kingRow,
+          el('p', { class: 'hint spaced--sm', text: t('play.contract.kingHint') })
+        )
+      )
+    );
+  }
+
+  /* ---- Dock ---- */
+  const st = M.contractState(game, deal);
+  fragNodes.push(
+    el(
+      'div',
+      { class: 'dock' },
+      el(
+        'button',
+        {
+          type: 'button',
+          class: 'btn btn--primary btn--block',
+          disabled: !st.ok,
+          dataset: { fk: 'lockcontract' },
+          onClick: () => store.lockContract(),
+        },
+        el('span', { text: t('play.contract.lock') }),
+        icon('arrowRight')
+      ),
+      el('button', {
+        type: 'button',
+        class: 'btn btn--ghost btn--block',
+        dataset: { fk: 'passdeal' },
+        text: t('play.contract.allPass'),
+        onClick: () => {
+          const idx = store.passDeal();
+          if (idx !== null) toast(t('play.passed', { n: idx + 1 }));
+        },
+      })
+    )
+  );
+
+  return fragNodes;
+}
+
+/* ------------------------------------------------------- Phase 2: Result */
+
+function resultStatus(game, deal) {
+  const st = M.resultState(game, deal);
+  if (!st.contractOk) return status('bad', 'alert', t('play.contract.incomplete'));
+  if (!st.hasPartnerChoice) return status('info', 'info', t('play.result.pickPartner'));
+
+  if (game.cfg.mode === 'simple' && !showExactInSimple && st.won !== null && !st.margin) {
+    return status(
+      st.won ? 'ok' : 'warn',
+      st.won ? 'check' : 'shield',
+      st.won ? t('play.result.simpleWon') : t('play.result.simpleLost')
+    );
+  }
+
+  if (!st.hasOutcome) {
+    if (game.cfg.mode === 'simple') return status('info', 'info', t('play.result.simpleHint'));
+    if (!st.hasOudlers) return status('info', 'info', t('play.result.pickOudlers'));
+    return status('info', 'info', t('play.result.pickPoints', { target: formatNumber(M.targetForOudlers(deal.oudlers)) }));
+  }
+
+  if (st.margin) {
+    const halfNote =
+      !Number.isInteger(deal.takerPoints) && game.cfg.mode === 'official'
+        ? ` (${t('play.result.halfPoint')})`
+        : '';
+    if (st.margin.won) {
+      return status(
+        'ok',
+        'check',
+        t('play.result.madeBy', {
+          diff: formatNumber(st.margin.diff),
+          pts: formatNumber(deal.takerPoints),
+          target: formatNumber(st.margin.target),
+        }),
+        halfNote
+      );
+    }
+    return status(
+      'warn',
+      'shield',
+      t('play.result.downBy', {
+        diff: formatNumber(st.margin.diff),
+        pts: formatNumber(deal.takerPoints),
+        target: formatNumber(st.margin.target),
+      }),
+      halfNote
+    );
+  }
+
+  return status(
+    st.won ? 'ok' : 'warn',
+    st.won ? 'check' : 'shield',
+    st.won ? t('play.result.simpleWon') : t('play.result.simpleLost')
+  );
+}
+
+function pointsEntryCard(game, deal) {
+  const side = store.state.settings.pointsSide || 'attack';
+  const target = M.targetForOudlers(deal.oudlers);
+  const attPts = Number.isFinite(deal.takerPoints) ? deal.takerPoints : null;
+  const defPts = attPts !== null ? M.TOTAL_CARD_POINTS - attPts : null;
+  const shownVal = side === 'attack' ? attPts : defPts;
+
+  const setFromSide = (v) => {
+    const clean = M.roundHalf(v);
+    if (clean === null) return;
+    store.setTakerPoints(side === 'attack' ? clean : M.TOTAL_CARD_POINTS - clean);
+  };
+
+  const nudge = (delta) => {
+    const base =
+      shownVal !== null
+        ? shownVal
+        : target !== null
+          ? side === 'attack'
+            ? target
+            : M.TOTAL_CARD_POINTS - target
+          : 45;
+    setFromSide(base + delta);
+  };
+
+  /* ---- Oudlers chips (0 / 1 / 2 / 3) ---- */
+  const oudlerChips = el('div', { class: 'oudlergrid', role: 'group', 'aria-label': t('play.result.oudlers') });
+  for (let o = 0; o <= 3; o += 1) {
+    const selected = deal.oudlers === o;
+    oudlerChips.appendChild(
+      el(
+        'button',
+        {
+          type: 'button',
+          class: ['bidchip bidchip--compact', selected ? 'is-selected' : null],
+          'aria-pressed': String(selected),
+          dataset: { fk: `oudler:${o}` },
+          onClick: () => store.setOudlers(o),
+        },
+        el('strong', { text: t('play.result.oudlerCount', { n: o }) }),
+        el('span', { class: 'bidchip__mult', text: `${t('play.result.need')} ${formatNumber(M.OUDLER_TARGETS[o])}` })
+      )
+    );
+  }
+
+  /* ---- Attack / Defense toggle + numeric input + quick nudge chips ---- */
+  const sideSeg = el(
+    'div',
+    { class: 'seg seg--block', role: 'group', 'aria-label': t('play.result.pointsSide') },
+    ...['attack', 'defense'].map((s) =>
+      el('button', {
+        type: 'button',
+        text: t(`play.result.side.${s}`),
+        'aria-pressed': String(side === s),
+        dataset: { fk: `ptside:${s}` },
+        onClick: () => {
+          store.setSetting('pointsSide', s);
+          store.render();
+        },
+      })
+    )
+  );
+
+  const numInput = el('input', {
+    class: 'input ptsinput__field',
+    type: 'number',
+    inputmode: 'decimal',
+    min: 0,
+    max: M.TOTAL_CARD_POINTS,
+    step: 0.5,
+    value: shownVal === null ? '' : String(shownVal),
+    placeholder: target !== null ? String(side === 'attack' ? target : M.TOTAL_CARD_POINTS - target) : '0–91',
+    'aria-label': t(`play.result.side.${side}`),
+    dataset: { fk: 'ptsinput' },
+    onChange: (event) => {
+      const raw = event.target.value.trim();
+      if (raw === '') {
+        store.setTakerPoints(null);
+        return;
+      }
+      const parsed = Number(raw.replace(',', '.'));
+      if (Number.isFinite(parsed)) setFromSide(parsed);
+    },
+  });
+
+  const targetShortcut =
+    target !== null
+      ? el('button', {
+          type: 'button',
+          class: 'btn btn--ghost btn--inrow',
+          dataset: { fk: 'ptstarget' },
+          text: t('play.result.setTarget', {
+            n: formatNumber(side === 'attack' ? target : M.TOTAL_CARD_POINTS - target),
+          }),
+          onClick: () => store.setTakerPoints(target),
+        })
+      : null;
+
+  const nudges = el(
+    'div',
+    { class: 'quicknudge' },
+    ...[-10, -5, -1, -0.5, 0.5, 1, 5, 10].map((d) =>
+      el('button', {
+        type: 'button',
+        class: 'chip chip--sm',
+        dataset: { fk: `nudge:${d}` },
+        text: d === -0.5 ? '−½' : d === 0.5 ? '+½' : formatSigned(d),
+        onClick: () => nudge(d),
+      })
+    )
+  );
+
+  const complementLine =
+    attPts !== null
+      ? el(
+          'p',
+          { class: 'hint ptscomplement' },
+          t('play.result.split', {
+            att: formatNumber(attPts),
+            def: formatNumber(defPts),
+          })
+        )
+      : el('p', { class: 'hint ptscomplement', text: t('play.result.total91') });
+
+  return panel(
+    el(
+      'div',
+      { class: 'panel__pad' },
+      el(
+        'div',
+        { class: 'scanhead' },
+        el('div', { class: 'picker__label', text: t('play.result.oudlers') }),
+        el(
+          'button',
+          {
+            type: 'button',
+            class: 'btn btn--ghost btn--inrow scanbtn',
+            dataset: { fk: 'openscanner' },
+            onClick: () => openCardScannerSheet(game, deal),
+          },
+          icon('camera'),
+          el('span', { text: t('scanner.openBtn') })
+        )
+      ),
+      oudlerChips
+    ),
+    el(
+      'div',
+      { class: 'panel__pad panel__pad--border' },
+      el('div', { class: 'picker__label', text: t('play.result.cardPoints') }),
+      sideSeg,
+      el('div', { class: 'ptsinput' }, numInput, targetShortcut),
+      nudges,
+      complementLine
+    )
+  );
+}
+
+function bonusesCard(game, deal, dealIndex) {
+  const active = M.activePlayerIds(game, deal);
+  const [sT, dT, tT] = M.poigneeThresholds(active.length);
+
+  const petitBlock = el(
+    'div',
+    { class: 'panel__pad' },
+    el('div', { class: 'picker__label', text: t('play.bonus.petit') }),
+    el(
+      'div',
+      { class: 'seg seg--block', role: 'group', 'aria-label': t('play.bonus.petit') },
+      ...M.PETIT_SIDES.map((side) =>
+        el('button', {
+          type: 'button',
+          text: t(`play.bonus.petit.${side}`),
+          'aria-pressed': String(deal.petit === side),
+          dataset: { fk: `petit:${side}` },
+          onClick: () => store.setPetit(side),
+        })
+      )
+    )
+  );
+
+  const poigneeBlock = el(
+    'div',
+    { class: 'panel__pad panel__pad--border' },
+    el('div', { class: 'picker__label', text: t('play.bonus.poignee') }),
+    el(
+      'div',
+      { class: 'seg seg--block', role: 'group', 'aria-label': t('play.bonus.poignee') },
+      ...[
+        { v: 'none', l: t('play.bonus.none') },
+        { v: 'simple', l: `${t('play.bonus.poignee.simple')} (${sT})` },
+        { v: 'double', l: `${t('play.bonus.poignee.double')} (${dT})` },
+        { v: 'triple', l: `${t('play.bonus.poignee.triple')} (${tT})` },
+      ].map((opt) =>
+        el('button', {
+          type: 'button',
+          text: opt.l,
+          'aria-pressed': String(deal.poignee === opt.v),
+          dataset: { fk: `poignee:${opt.v}` },
+          onClick: () => store.setPoignee(opt.v),
+        })
+      )
+    )
+  );
+
+  const chelemBlock = el(
+    'div',
+    { class: 'panel__pad panel__pad--border' },
+    el('div', { class: 'picker__label', text: t('play.bonus.chelem') }),
+    el(
+      'div',
+      { class: 'picker', role: 'group', 'aria-label': t('play.bonus.chelem') },
+      ...M.CHELEMS.map((c) =>
+        el('button', {
+          type: 'button',
+          text: t(`play.bonus.chelem.${c}`),
+          'aria-pressed': String(deal.chelem === c),
+          dataset: { fk: `chelem:${c}` },
+          onClick: () => store.setChelem(c),
+        })
+      )
+    )
+  );
+
+  const children = [petitBlock, poigneeBlock, chelemBlock];
+
+  if (game.cfg.misereBonus > 0) {
+    children.push(
+      el(
+        'div',
+        { class: 'panel__pad panel__pad--border' },
+        el('div', { class: 'picker__label', text: `${t('play.bonus.misere')} (+${formatNumber(game.cfg.misereBonus)})` }),
+        el(
+          'div',
+          { class: 'picker', role: 'group', 'aria-label': t('play.bonus.misere') },
+          ...active.map((pid) => {
+            const p = M.playerById(game, pid);
+            const on = !!(deal.entries[pid] && deal.entries[pid].misere);
+            return el(
+              'button',
+              {
+                type: 'button',
+                'aria-pressed': String(on),
+                dataset: { fk: `misere:${pid}` },
+                onClick: () => store.setMisere(dealIndex, pid, !on),
+              },
+              el('span', { class: 'dot', style: { background: p.color } }),
+              el('span', { text: p.name })
+            );
+          })
+        )
+      )
+    );
+  }
+
+  return panel(...children);
+}
+
+function renderResultPhase(game, deal, dealIndex, running) {
+  const fragNodes = [];
+  const active = M.activePlayerIds(game, deal);
+  const needsPartner = M.dealHasPartnerRole(game, deal);
+  const isSimple = game.cfg.mode === 'simple';
+
+  fragNodes.push(resultStatus(game, deal));
+
+  /* ---- Partner selection (5+ active players) ---- */
+  if (needsPartner) {
+    const taker = M.playerById(game, deal.takerId);
+    const kingNote =
+      deal.calledKing && deal.calledKing !== 'self'
+        ? ` · ${SUIT_GLYPH[deal.calledKing]} ${t(`suit.${deal.calledKing}`)}`
+        : '';
+
+    const partnerPicker = el('div', {
+      class: 'picker',
+      role: 'group',
+      'aria-label': t('play.result.partnerTitle', { name: taker ? taker.name : '' }),
+    });
+    for (const pid of active) {
+      if (pid === deal.takerId) continue;
+      const p = M.playerById(game, pid);
+      partnerPicker.appendChild(
+        el(
+          'button',
+          {
+            type: 'button',
+            'aria-pressed': String(!deal.alone && deal.partnerId === pid),
+            dataset: { fk: `partner:${pid}` },
+            onClick: () => store.setPartner(pid),
+          },
+          el('span', { class: 'dot', style: { background: p.color } }),
+          el('span', { text: p.name })
+        )
+      );
+    }
+    partnerPicker.appendChild(
+      el(
+        'button',
+        {
+          type: 'button',
+          'aria-pressed': String(deal.alone === true),
+          dataset: { fk: 'partner:alone' },
+          onClick: () => store.setAlone(!deal.alone),
+        },
+        el('span', { text: t('play.alone') })
+      )
+    );
+
+    fragNodes.push(
+      panel(
+        el(
+          'div',
+          { class: 'panel__pad' },
+          el('div', {
+            class: 'picker__label',
+            text: `${t('play.result.partnerTitle', { name: taker ? taker.name : '' })}${kingNote}`,
+          }),
+          partnerPicker
+        )
+      )
+    );
+  }
+
+  /* ---- Outcome / Card Points ---- */
+  if (isSimple) {
+    const won = M.dealAttackWon(deal);
+    const outcomeRow = el(
+      'div',
+      { class: 'bidgrid', role: 'group', 'aria-label': t('play.result.outcomeTitle') },
+      el(
+        'button',
+        {
+          type: 'button',
+          class: ['bidchip bidchip--win', won === true ? 'is-selected' : null],
+          'aria-pressed': String(won === true),
+          dataset: { fk: 'outcome:win' },
+          onClick: () => store.setAttackWon(true),
+        },
+        icon('check'),
+        el('strong', { text: t('play.result.attackWon') })
+      ),
+      el(
+        'button',
+        {
+          type: 'button',
+          class: ['bidchip bidchip--lose', won === false ? 'is-selected' : null],
+          'aria-pressed': String(won === false),
+          dataset: { fk: 'outcome:lose' },
+          onClick: () => store.setAttackWon(false),
+        },
+        icon('shield'),
+        el('strong', { text: t('play.result.defenseWon') })
+      )
+    );
+
+    fragNodes.push(
+      panel(
+        el(
+          'div',
+          { class: 'panel__pad' },
+          el('div', { class: 'picker__label', text: t('play.result.outcomeTitle') }),
+          outcomeRow,
+          el(
+            'button',
+            {
+              type: 'button',
+              class: 'btn btn--quiet btn--inrow spaced--sm',
+              dataset: { fk: 'toggleexact' },
+              text: showExactInSimple ? t('play.result.hideExact') : t('play.result.showExact'),
+              onClick: () => {
+                showExactInSimple = !showExactInSimple;
+                store.render();
+              },
+            }
+          )
+        )
+      )
+    );
+
+    if (showExactInSimple) {
+      fragNodes.push(pointsEntryCard(game, deal));
+    }
+  } else {
+    fragNodes.push(pointsEntryCard(game, deal));
+    fragNodes.push(bonusesCard(game, deal, dealIndex));
+  }
+
+  /* ---- Live Score Preview Ledger ---- */
+  const { scores, detail } = M.calcDealScores(game, deal, game.cfg);
+  const previewList = el('section', { class: 'panel ledger' });
+  previewList.appendChild(
+    el(
+      'div',
+      { class: 'colhead colhead--tarot' },
+      el('span', { text: '#' }),
+      el('span', { text: t('play.result.preview') }),
+      el('span', { text: t('common.total') }),
+      el('span')
+    )
+  );
+
+  for (const playerId of M.bidOrder(game, deal)) {
+    const player = M.playerById(game, playerId);
+    const entry = deal.entries[playerId];
+    const seat = M.seatIndex(game, playerId) + 1;
+    const isTaker = deal.takerId === playerId;
+    const isPartner = needsPartner && !deal.alone && deal.partnerId === playerId;
+
+    const marks = el('span', { class: 'entry__marks' });
+    if (entry.adj) marks.appendChild(badge('lead', null, formatSigned(entry.adj), t('play.adjust')));
+    if (entry.misere && game.cfg.misereBonus > 0 && game.cfg.mode !== 'simple') {
+      marks.appendChild(badge('bid', null, t('play.bonus.misereShort')));
+    }
+    if (entry.out) {
+      marks.appendChild(badge('out', null, t('board.absent')));
+    } else if (isTaker) {
+      marks.appendChild(badge('taker', 'star', t('role.taker')));
+    } else if (isPartner) {
+      marks.appendChild(badge('partner', null, t('role.partner')));
+    } else {
+      marks.appendChild(badge('def', null, t('role.defense')));
+    }
+
+    const delta = detail ? scores[playerId] || 0 : null;
+    const scoreBox = el('span', { class: 'entry__score' }, el('b', { text: formatNumber(running[playerId] || 0) }));
+    if (delta !== null && (!entry.out || delta !== 0)) {
+      const kind = delta > 0 ? 'pos' : delta < 0 ? 'neg' : 'zero';
+      scoreBox.appendChild(el('i', { class: `entry__delta--${kind}`, text: formatSigned(delta) }));
+    }
+
+    previewList.appendChild(
+      el(
+        'div',
+        { class: ['previewrow', entry.out ? 'is-out' : null, isTaker ? 'is-taker' : null] },
+        pip(player.color, seat),
+        el('span', { class: 'takerrow__who' }, el('span', { class: 'entry__name', text: player.name }), marks),
+        scoreBox,
+        el(
+          'button',
+          {
+            type: 'button',
+            class: 'iconbtn',
+            'aria-label': `${player.name}${t('common.joiner')}${t('common.edit')}`,
+            dataset: { fk: `entrymenu:${playerId}` },
+            onClick: () => openPlayerDealSheet(dealIndex, playerId),
+          },
+          icon('dots')
+        )
+      )
+    );
+  }
+
+  fragNodes.push(previewList);
+
+  /* ---- Dock ---- */
+  const st = M.resultState(game, deal);
+  fragNodes.push(
+    el(
+      'div',
+      { class: 'dock' },
+      el(
+        'button',
+        {
+          type: 'button',
+          class: 'btn btn--primary btn--block',
+          disabled: !st.ok,
+          dataset: { fk: 'recorddeal' },
+          onClick: () => {
+            const idx = store.recordDeal();
+            if (idx !== null) toast(t('play.recorded', { n: idx + 1 }));
+          },
+        },
+        icon('check'),
+        el('span', { text: store.isCorrecting() ? t('play.editing.save') : t('play.record') })
+      )
+    )
+  );
+
+  return fragNodes;
+}
+
+/* ----------------------------------------------------------- completion */
+
+function completionPanel(game) {
+  const board = M.standings(game);
+  const top = board.length ? board[0] : null;
+  const tied = board.filter((r) => top && r.score === top.score).length > 1;
+
+  return el(
+    'div',
+    { class: 'stagger' },
+    panel(
+      el(
+        'div',
+        { class: 'panel__pad center' },
+        icon('crown', { class: 'board__crown', weight: 1.6 }),
+        heading(t('play.complete.title'), true),
+        hint(
+          top
+            ? tied
+              ? t('play.complete.tie', { score: formatNumber(top.score) })
+              : t('play.complete.body', { name: top.name, score: formatNumber(top.score) })
+            : '',
+          true
+        )
+      )
+    ),
+    el(
+      'div',
+      { class: 'dock dock--static' },
+      el('button', {
+        type: 'button',
+        class: 'btn btn--primary btn--block',
+        text: t('play.complete.board'),
+        onClick: () => store.setView('board'),
+      }),
+      el('button', {
+        type: 'button',
+        class: 'btn btn--ghost btn--block',
+        text: t('play.complete.addDeal'),
+        onClick: () => {
+          store.appendDeal();
+          toast(t('deals.added'));
+        },
+      })
+    )
+  );
+}
+
+export function renderPlay() {
+  const game = store.state.game;
+  if (!game) {
+    return el(
+      'div',
+      null,
+      heading(t('play.noGame.title'), true),
+      hint(t('play.noGame.body')),
+      el('button', {
+        type: 'button',
+        class: 'btn btn--primary btn--block',
+        text: t('games.new'),
+        onClick: () => store.setView('setup'),
+      })
+    );
+  }
+
+  const dealIndex = M.currentDealIndex(game);
+  if (dealIndex < 0) return completionPanel(game);
+
+  const deal = game.deals[dealIndex];
+  const phase = deal.phase === M.PHASE.RESULT ? M.PHASE.RESULT : M.PHASE.CONTRACT;
+  const running = M.scoresAfter(game, dealIndex);
+
+  const root = el('div', null);
+
+  if (store.isCorrecting()) {
+    root.appendChild(status('warn', 'pencil', t('play.editing', { n: dealIndex + 1 })));
+  }
+
+  root.appendChild(dealHeader(game, deal, dealIndex, phase));
+
+  const bodyNodes =
+    phase === M.PHASE.CONTRACT
+      ? renderContractPhase(game, deal, dealIndex, running)
+      : renderResultPhase(game, deal, dealIndex, running);
+
+  for (const node of bodyNodes) root.appendChild(node);
+
+  return root;
+}

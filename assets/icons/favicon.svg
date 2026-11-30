@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Le Tarot">
+  <defs>
+    <linearGradient id="baize" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1a3a28"/>
+      <stop offset="1" stop-color="#0e2016"/>
+    </linearGradient>
+    <linearGradient id="brass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ebc370"/>
+      <stop offset="1" stop-color="#a06e1a"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#baize)"/>
+  <rect x="16" y="10" width="32" height="44" rx="5" fill="none" stroke="url(#brass)" stroke-width="2.6"/>
+  <path fill="url(#brass)" d="M32 19 35.1 28.9 45 32 35.1 35.1 32 45 28.9 35.1 19 32 28.9 28.9z"/>
+  <path fill="url(#brass)" opacity="0.88" d="M25.5 25.5 32 29.2 38.5 25.5 34.8 32 38.5 38.5 32 34.8 25.5 38.5 29.2 32z"/>
+  <circle cx="32" cy="32" r="2.2" fill="#fff4d6" opacity="0.65"/>
+</svg>

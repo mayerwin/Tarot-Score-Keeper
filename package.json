@@ -1,0 +1,29 @@
+{
+  "name": "tarot-score-keeper",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Offline-first score keeper for French Tarot (3–6+ players) with Official FFT, Belote-style, and Ultra-Simplified scoring, on-device Vision AI card scanner, and shareable game links.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Erwin Mayer (https://github.com/mayerwin)",
+  "homepage": "https://mayerwin.github.io/Tarot-Score-Keeper/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mayerwin/Tarot-Score-Keeper.git"
+  },
+  "scripts": {
+    "test": "node --test",
+    "test:e2e": "playwright test",
+    "test:all": "npm test && npm run test:e2e",
+    "serve": "node tools/serve.mjs",
+    "icons": "node tools/gen-icons.mjs",
+    "build:sw": "node tools/build-sw.mjs",
+    "study": "node tools/study-scoring.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.62.1"
+  }
+}
