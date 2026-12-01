@@ -152,9 +152,9 @@ test('Card Scanner interactive recap and two-pile 78-card / 91-point cross-verif
 
   await expect(sheet.locator('.scanrecap__pts')).toContainText('48');
 
-  // Dual mode requires both piles before Apply enables -> click "Also scan Defense pile to verify"
+  // Dual mode requires both piles before Apply enables -> click "Also count Defense pile to verify"
   await expect(sheet.locator('.btnrow--spaced .btn--primary')).toBeDisabled();
-  await sheet.locator('button', { hasText: 'Also scan' }).click();
+  await sheet.locator('button', { hasText: 'Also count' }).click();
 
   // Count Defense pile with an intentional mismatch first (missing 1 low card -> 77 cards, 90.5 pts)
   await sheet.locator('button', { hasText: 'Excuse (4.5)' }).click();
@@ -172,7 +172,7 @@ test('Card Scanner interactive recap and two-pile 78-card / 91-point cross-verif
   await addOne.click(); // 28 low -> 37 cards -> total 77
 
   // Cross-check detects the mismatch right away!
-  await expect(sheet).toContainText('Scan mismatch');
+  await expect(sheet).toContainText('Count mismatch');
   await expect(sheet).toContainText('77');
 
   // Fix the missing low card (+1 -> 29 low -> 38 cards -> 40 + 38 = 78 cards, 48 + 43 = 91 pts!)

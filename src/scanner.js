@@ -1,9 +1,9 @@
 /**
- * Client-side French Tarot card scanner logic — pure math, quality gates,
- * VLM JSON parsing, Tarot point calculation, and dual-pile cross-verification.
+ * French Tarot Card Counter & Two-Pile Verifier — pure math and deck-invariant
+ * checks (78 cards, 91 points, 3 oudlers, 4 honors per rank).
  *
- * Kept DOM- and worker-free so every quality metric, parser edge case, and
- * 78-card / 91-point invariant check is thoroughly unit-tested under Node.
+ * Completely DOM-free, network-free, and GPU-free so it is instant and 100%
+ * safe on every mobile and desktop device.
  */
 
 export const TOTAL_DECK_CARDS = 78;
@@ -23,25 +23,7 @@ export const CARD_VALUES = Object.freeze({
   low: 0.5,
 });
 
-/** Available client-side ONNX Vision-Language Models (hosted on Hugging Face, cached locally). */
-export const VISION_MODELS = Object.freeze([
-  {
-    id: 'onnx-community/LFM2.5-VL-450M-ONNX',
-    key: 'lfm25vl',
-    sizeLabel: '~360 MB',
-    imageFirst: true,
-    dtype: { embed_tokens: 'q4', vision_encoder: 'q4', decoder_model_merged: 'q4' },
-  },
-  {
-    id: 'onnx-community/Qwen3-VL-2B-Instruct-ONNX',
-    key: 'qwen3vl',
-    sizeLabel: '~1.5 GB',
-    imageFirst: false,
-    dtype: { embed_tokens: 'q4', vision_encoder: 'q4', decoder_model_merged: 'q4' },
-  },
-]);
-
-/** Create an empty recognized-pile tally. */
+/** Create an empty pile tally. */
 export function emptyPile() {
   return {
     oudlers: [], // subset of ['21', '1', 'excuse']
@@ -50,9 +32,6 @@ export function emptyPile() {
     knights: 0, // 0..4 (Cavaliers)
     jacks: 0, // 0..4 (Valets)
     lowCards: 0, // 0..59 (pips 1-10 & trumps 2-20)
-    quality: null, // quality report from Stage 1
-    modelNotes: '', // optional warning from VLM
-    estimatedCards: null, // pixel-segmented card estimate from Stage 1
   };
 }
 
@@ -61,7 +40,7 @@ function clampInt(n, lo, hi) {
   return Math.min(hi, Math.max(lo, Math.round(n)));
 }
 
-/** Normalize a pile tally into valid French Tarot bounds. */
+/** Normalize a pile tally into valid French Tarot deck bounds. */
 export function normalizePile(raw) {
   const base = emptyPile();
   if (!raw || typeof raw !== 'object') return base;
@@ -84,9 +63,6 @@ export function normalizePile(raw) {
     knights: clampInt(Number(raw.knights), 0, TOTAL_PER_HONOR),
     jacks: clampInt(Number(raw.jacks), 0, TOTAL_PER_HONOR),
     lowCards: clampInt(Number(raw.lowCards), 0, TOTAL_LOW_CARDS),
-    quality: raw.quality || null,
-    modelNotes: typeof raw.modelNotes === 'string' ? raw.modelNotes.trim() : '',
-    estimatedCards: Number.isFinite(raw.estimatedCards) ? Math.round(raw.estimatedCards) : null,
   };
 }
 
@@ -104,7 +80,6 @@ export function pileSummary(pile) {
     p.jacks * CARD_VALUES.jack +
     p.lowCards * CARD_VALUES.low;
 
-  // Pair breakdown (how French players count in pairs of high + low):
   const pairedHigh = Math.min(highCount, p.lowCards);
   const unpairedLow = Math.max(0, p.lowCards - highCount);
 
@@ -123,227 +98,8 @@ export function pileSummary(pile) {
 }
 
 /**
- * Pure-JS Stage-1 Image Quality & Card-Region Gate.
- *
- * Accepts raw RGBA pixels (`Uint8ClampedArray` or `Uint8Array`) of a downscaled
- * analysis frame plus original dimensions `(origWidth, origHeight)` and optional
- * `expectedCards` (known exactly when scanning the second pile!).
- *
- * Evaluates:
- *   1. Resolution floor (must be large enough to read corner indices).
- *   2. Sharpness via 2D Laplacian variance (catches blur / motion shake).
- *   3. Exposure & flash glare (mean luminance + blown highlight fraction).
- *   4. Rough card-region count via adaptive bright-card connected components.
- */
-export function analyzeImageQuality({ rgba, width, height, origWidth = width, origHeight = height, expectedCards = null }) {
-  const issues = [];
-  const minDim = Math.min(origWidth, origHeight);
-  const maxDim = Math.max(origWidth, origHeight);
-
-  if (minDim < 360 || maxDim < 480) {
-    issues.push({ code: 'low_res', severity: 'poor' });
-  }
-
-  const n = width * height;
-  if (!rgba || rgba.length < n * 4 || width < 8 || height < 8) {
-    return { level: 'poor', issues: [{ code: 'invalid', severity: 'poor' }], sharpness: 0, brightness: 0, glarePct: 0, estimatedCards: 0 };
-  }
-
-  // Convert to grayscale luminance & measure exposure / saturation
-  const gray = new Float32Array(n);
-  const isCardPx = new Uint8Array(n);
-  let sumLum = 0;
-  let blown = 0;
-
-  for (let i = 0; i < n; i += 1) {
-    const o = i * 4;
-    const r = rgba[o];
-    const g = rgba[o + 1];
-    const b = rgba[o + 2];
-    const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-    gray[i] = lum;
-    sumLum += lum;
-    if (lum > 246) blown += 1;
-    // Card stock heuristic: relatively bright & low-to-moderate saturation white/cream face
-    const maxC = Math.max(r, g, b);
-    const minC = Math.min(r, g, b);
-    const sat = maxC > 0 ? (maxC - minC) / maxC : 0;
-    if (lum > 155 && sat < 0.32) isCardPx[i] = 1;
-  }
-
-  const brightness = sumLum / n;
-  const glarePct = (100 * blown) / n;
-
-  if (brightness < 45) issues.push({ code: 'too_dark', severity: 'poor' });
-  else if (brightness < 70) issues.push({ code: 'dim', severity: 'warn' });
-
-  if (glarePct > 38) issues.push({ code: 'glare', severity: 'poor' });
-  else if (glarePct > 22) issues.push({ code: 'glare', severity: 'warn' });
-
-  // Laplacian variance for sharpness: L(x,y) = -4*c + l + r + u + d
-  let lapSum = 0;
-  let lapSqSum = 0;
-  let lapCount = 0;
-  for (let y = 1; y < height - 1; y += 1) {
-    const row = y * width;
-    for (let x = 1; x < width - 1; x += 1) {
-      const idx = row + x;
-      const lap = -4 * gray[idx] + gray[idx - 1] + gray[idx + 1] + gray[idx - width] + gray[idx + width];
-      lapSum += lap;
-      lapSqSum += lap * lap;
-      lapCount += 1;
-    }
-  }
-  const lapMean = lapCount ? lapSum / lapCount : 0;
-  const sharpness = lapCount ? Math.max(0, lapSqSum / lapCount - lapMean * lapMean) : 0;
-
-  if (sharpness < 35) issues.push({ code: 'blurry', severity: 'poor' });
-  else if (sharpness < 85) issues.push({ code: 'soft_focus', severity: 'warn' });
-
-  // Connected-component estimation of visible bright card regions
-  const visited = new Uint8Array(n);
-  const stack = [];
-  const minCardArea = Math.max(18, Math.floor(n * 0.0025));
-  const typicalCardArea = Math.max(60, Math.floor(n * 0.014));
-  let estimatedCards = 0;
-  let cardCoverage = 0;
-
-  for (let i = 0; i < n; i += 1) {
-    if (!isCardPx[i] || visited[i]) continue;
-    let area = 0;
-    visited[i] = 1;
-    stack.push(i);
-    while (stack.length) {
-      const cur = stack.pop();
-      area += 1;
-      const cx = cur % width;
-      const cy = (cur - cx) / width;
-      if (cx > 0 && isCardPx[cur - 1] && !visited[cur - 1]) { visited[cur - 1] = 1; stack.push(cur - 1); }
-      if (cx + 1 < width && isCardPx[cur + 1] && !visited[cur + 1]) { visited[cur + 1] = 1; stack.push(cur + 1); }
-      if (cy > 0 && isCardPx[cur - width] && !visited[cur - width]) { visited[cur - width] = 1; stack.push(cur - width); }
-      if (cy + 1 < height && isCardPx[cur + width] && !visited[cur + width]) { visited[cur + width] = 1; stack.push(cur + width); }
-    }
-    if (area >= minCardArea) {
-      cardCoverage += area;
-      // Large merged blobs likely contain touching/overlapping cards
-      estimatedCards += Math.max(1, Math.round(area / typicalCardArea));
-    }
-  }
-
-  const coveragePct = (100 * cardCoverage) / n;
-  if (coveragePct < 2) {
-    issues.push({ code: 'no_cards', severity: 'poor' });
-  } else if (expectedCards !== null && expectedCards > 0) {
-    // Only warn softly from pixel heuristic; exact count check runs after VLM recognition too
-    const ratio = estimatedCards / expectedCards;
-    if (ratio < 0.35 || ratio > 2.4) {
-      issues.push({ code: 'card_count_suspect', severity: 'warn', expected: expectedCards, estimated: estimatedCards });
-    }
-  }
-
-  const hasPoor = issues.some((x) => x.severity === 'poor');
-  const hasWarn = issues.some((x) => x.severity === 'warn');
-  const level = hasPoor ? 'poor' : hasWarn ? 'fair' : 'good';
-
-  return {
-    level,
-    issues,
-    sharpness: Math.round(sharpness),
-    brightness: Math.round(brightness),
-    glarePct: Math.round(glarePct),
-    coveragePct: Math.round(coveragePct),
-    estimatedCards,
-  };
-}
-
-/**
- * Structured prompt sent to the client-side Vision-Language Model.
- * Tightly specifies French Tarot 78-card deck semantics (Oudlers 21/1/Excuse,
- * French court indices R/D/C/V or K/Q/N/J, and low cards).
- */
-export function buildTarotVisionPrompt(expectedCards = null) {
-  const hintLine =
-    expectedCards !== null
-      ? `There should be approximately ${expectedCards} cards in this pile. `
-      : '';
-  return (
-    'You are counting French Tarot (78-card deck) cards laid flat on a table. ' +
-    hintLine +
-    'Top-left corner codes: R = King (0-4), D = Queen (0-4), C = Knight (0-4), V = Jack (0-4), ' +
-    'star = Excuse, 21 = Trump 21, 1 without a suit symbol = Trump 1 (Petit). ' +
-    'All other suit pips (1-10 with spade/heart/diamond/club) and trumps 2-20 are low_cards. ' +
-    'Reply ONLY with a single valid JSON object (no comments, no extra prose) containing keys: ' +
-    'oudlers (array subset of "21", "1", "excuse"), kings, queens, knights, jacks, low_cards, total_cards (all integers), ' +
-    'and quality ("good", "fair", or "poor").'
-  );
-}
-
-/**
- * Parse the raw text generated by a client-side VLM into a normalized pile
- * tally plus any model-reported quality warnings.
- */
-export function parseScanOutput(text) {
-  if (typeof text !== 'string' || !text.trim()) {
-    return { ok: false, pile: emptyPile(), modelQuality: 'poor', raw: '' };
-  }
-
-  // Extract first JSON object (handles ```json ... ``` fences, JS comments, or trailing commas)
-  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const candidate = fenced ? fenced[1] : text;
-  const start = candidate.indexOf('{');
-  const end = candidate.lastIndexOf('}');
-  if (start < 0 || end <= start) {
-    return { ok: false, pile: emptyPile(), modelQuality: 'poor', raw: text };
-  }
-
-  const cleaned = candidate
-    .slice(start, end + 1)
-    .replace(/^\s*\/\/.*$/gm, '')
-    .replace(/,\s*([}\]])/g, '$1');
-
-  let obj;
-  try {
-    obj = JSON.parse(cleaned);
-  } catch {
-    return { ok: false, pile: emptyPile(), modelQuality: 'poor', raw: text };
-  }
-
-  const oudlersRaw = obj.oudlers ?? obj.bouts ?? [];
-  const kings = Number(obj.kings ?? obj.rois ?? 0);
-  const queens = Number(obj.queens ?? obj.dames ?? 0);
-  const knights = Number(obj.knights ?? obj.cavaliers ?? 0);
-  const jacks = Number(obj.jacks ?? obj.valets ?? 0);
-  let lowCards = Number(obj.low_cards ?? obj.lowCards ?? obj.basses ?? NaN);
-  const totalReported = Number(obj.total_cards ?? obj.totalCards ?? NaN);
-
-  const prelim = normalizePile({ oudlers: Array.isArray(oudlersRaw) ? oudlersRaw : [], kings, queens, knights, jacks, lowCards: 0 });
-  const highCount = prelim.oudlers.length + prelim.kings + prelim.queens + prelim.knights + prelim.jacks;
-
-  if (!Number.isFinite(lowCards) && Number.isFinite(totalReported) && totalReported >= highCount) {
-    lowCards = totalReported - highCount;
-  }
-
-  const pile = normalizePile({
-    oudlers: prelim.oudlers,
-    kings,
-    queens,
-    knights,
-    jacks,
-    lowCards: Number.isFinite(lowCards) ? lowCards : 0,
-    modelNotes: typeof obj.notes === 'string' ? obj.notes : '',
-  });
-
-  const qRaw = String(obj.quality || 'good').toLowerCase();
-  const modelQuality = qRaw === 'poor' ? 'poor' : qRaw === 'fair' ? 'fair' : 'good';
-
-  return { ok: true, pile, modelQuality, totalReported: Number.isFinite(totalReported) ? Math.round(totalReported) : null, raw: text };
-}
-
-/**
  * Cross-verify Attack and Defense piles against the exact mathematical
  * invariants of a 78-card, 91-point French Tarot deck.
- *
- * Returns `{ verified, confidence, checks, discrepancies, attackSummary, defenseSummary }`.
  */
 export function crossCheckPiles(attackPile, defensePile) {
   const att = normalizePile(attackPile);
@@ -423,9 +179,9 @@ export function crossCheckPiles(attackPile, defensePile) {
 }
 
 /**
- * Expected single-pile validity check (when scanning only one pile, verify it
- * is within sane French Tarot bounds and consistent with `activePlayers` trick
- * multiples + dog).
+ * Single-pile validity check (verifies Tarot bounds and consistency with
+ * `activePlayers` trick multiples + dog, or exact complement when the other
+ * pile is already counted).
  */
 export function checkSinglePile(pile, { activePlayers = 4, expectedCards = null } = {}) {
   const sum = pileSummary(pile);

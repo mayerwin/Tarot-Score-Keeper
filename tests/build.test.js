@@ -160,7 +160,7 @@ test('the stylesheet only loads fonts that are in the repo', () => {
   }
 });
 
-test('nothing reaches out to a third-party origin at runtime except the opt-in AI scanner worker', () => {
+test('nothing reaches out to a third-party origin at runtime', () => {
   const sources = [
     'index.html',
     'styles/app.css',
@@ -169,16 +169,12 @@ test('nothing reaches out to a third-party origin at runtime except the opt-in A
   ];
   // The repo link in the About panel is a plain anchor the user must click,
   // not something the page loads, so it is allowed.
-  // `src/scanner-worker.js` is only instantiated if the user explicitly clicks
-  // "Scan with Vision AI", where it loads Transformers.js from jsDelivr.
   const allowed = /github\.com\/mayerwin/;
-  const workerAllowed = /cdn\.jsdelivr\.net\/npm\/@huggingface\/transformers/;
   for (const file of sources) {
     const source = read(file);
     const externals = [...source.matchAll(/https?:\/\/[^\s'"()]+/g)]
       .map((m) => m[0])
       .filter((url) => !allowed.test(url))
-      .filter((url) => !(file === 'src/scanner-worker.js' && workerAllowed.test(url)))
       .filter((url) => !url.startsWith('http://www.w3.org/'));
     assert.deepEqual(externals, [], `${file} references an external origin`);
   }

@@ -3,7 +3,7 @@
 # ★ Le Tarot
 
 **An offline-first score keeper for French Tarot (3–6+ players)**<br>
-<sub>Official FFT · Simplified Belote-style · Ultra-Simplified Win/Loss · On-Device Card Scanner</sub>
+<sub>Official FFT · Simplified Belote-style · Ultra-Simplified Win/Loss · Instant 91-Point Card Counter</sub>
 
 <br>
 
@@ -41,7 +41,7 @@ Real French Tarot evenings never fit inside a rigid spreadsheet:
 **Le Tarot was built for the real card table:**
 - 📶 **100% Offline-First (PWA)**: Zero runtime dependencies, self-hosted fonts, content-addressed Service Worker precache.
 - 🔄 **Live Mid-Game Scoring Switcher**: Switch between **Official FFT**, **Belote-style**, and **Ultra-Simplified** at any moment — every deal recomputes instantaneously from its raw atomic data.
-- 📷 **Card Counter & Experimental AI Photo Scanner**: Tap oudlers (`21`, `1`, `★`), honors (`R/D/C/V`), and low cards for an instant, mathematically checked 91-point count — with an optional **Two-Pile Verification Mode** (`78 cards / 91 points / 3 oudlers`) and an opt-in local WebGPU Vision AI beta (`LFM2.5-VL` / `Qwen3-VL`, zero server upload).
+- 🃏 **Instant 91-Point Card Counter & Two-Pile Verifier**: Tap oudlers (`21`, `1`, `★`), honors (`R/D/C/V`), and low cards for an exact, 100% offline breakdown — with an optional **Two-Pile Verification Mode** checking `78 cards / 91 points / 3 oudlers` and zero external dependencies.
 - 🔗 **Zero-Server Sharing**: Compress an entire finished game (players, deals, bonuses, rules) into one compact URL fragment (`#g=…`).
 
 ---
@@ -91,12 +91,12 @@ npm run study
 
 ---
 
-## 📷 Card Counter & On-Device Vision AI (Beta)
+## 🃏 Instant 91-Point Card Counter & Two-Pile Verifier
 
-Open **Count or scan the cards** during the Result phase:
-1. **Instant Interactive Card Counter (100% Offline & Reliable)**: Tap any Oudler (`21`, `1 Petit`, `★ Excuse`), court card (`R`, `D`, `C`, `V`), and low-card count (with `+1/+5/+10` chips) for an immediate, exact 91-point breakdown and trick-multiple check.
-2. **Two-Pile Cross-Verification (`78 / 91 / 3`)**: Toggle **Two-pile verification mode** (or tap **Also scan other pile**) to verify exact `78 cards / 91 points / 3 oudlers / 4 of each honor` invariants across Attack and Defense.
-3. **Experimental Local Vision AI (Opt-In, Zero Upload)**: Expand **On-device AI photo scan (Beta)** to run a pure-JS photo quality gate (blur/darkness/glare/resolution) followed by local WebGPU/WASM inference (`LFM2.5-VL-450M-ONNX` ~360 MB or `Qwen3-VL-2B-Instruct-ONNX` ~1.5 GB via Transformers.js). *Note: small client-side browser VLMs are still experimental on full 15–50 card Tarot spreads, so always review and adjust the tally above after scanning.*
+Open **Count the cards** during the Result phase:
+1. **Tap-to-Count Breakdown (100% Offline & Instant)**: Tap any Oudler (`21`, `1 Petit`, `★ Excuse`), court card (`R`, `D`, `C`, `V`), and low-card count (with `+1/+5/+10` chips) for an immediate, exact 91-point calculation and trick-multiple check.
+2. **Two-Pile Cross-Verification (`78 / 91 / 3`)**: Toggle **Two-pile verification mode** (or tap **Also count other pile**) to verify exact `78 cards / 91 points / 3 oudlers / 4 of each honor` invariants across Attack and Defense.
+3. **Zero GPU / Zero External Requests**: Pure lightweight DOM & JavaScript — runs instantaneously and safely on every phone and tablet with zero downloads.
 
 ---
 

@@ -598,7 +598,7 @@ function pointsEntryCard(game, deal) {
         openCardScannerSheet(game, deal);
       },
     },
-    el('span', { class: 'scancta__icon' }, icon('camera')),
+    el('span', { class: 'scancta__icon' }, icon('cards')),
     el(
       'span',
       { class: 'scancta__body' },
