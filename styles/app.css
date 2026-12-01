@@ -415,12 +415,14 @@ button {
   opacity: 0.85;
 }
 
-/* Enough room for the sticky action dock to come to rest below the last row
-   rather than permanently covering it: the tallest dock, plus the height of
-   the tab bar it floats above. Short of this the page cannot scroll far
-   enough for the dock to unstick, and the last player's chips stay buried. */
+/* Room for the fixed tab bar plus a small breath of air below the last panel
+   or action dock; shrinks automatically on screens without the tab bar. */
 main {
-  padding-bottom: calc(10.5rem + env(safe-area-inset-bottom));
+  padding-bottom: calc(5.25rem + env(safe-area-inset-bottom));
+}
+
+body:has(.tabbar[hidden]) main {
+  padding-bottom: calc(var(--s6) + env(safe-area-inset-bottom));
 }
 
 .view {
@@ -791,6 +793,10 @@ main {
 }
 
 .btn--primary:disabled {
+  opacity: 1;
+  background: color-mix(in srgb, var(--brass) 30%, var(--panel));
+  border-color: var(--line);
+  color: var(--ink-3);
   box-shadow: none;
 }
 
@@ -884,14 +890,17 @@ main {
    still scrolls precisely far enough for the dock to come to rest. */
 .dock {
   position: sticky;
-  bottom: 0;
+  bottom: calc(4.5rem + env(safe-area-inset-bottom));
   z-index: 20;
   display: grid;
-  gap: var(--s1);
+  gap: var(--s2);
   margin-top: var(--s4);
-  padding: var(--s5) 0 calc(4.875rem + env(safe-area-inset-bottom));
-  margin-bottom: calc(-4.75rem - env(safe-area-inset-bottom));
-  background: linear-gradient(to top, var(--paper) 0 92%, transparent);
+  padding: var(--s2) 0;
+  background: none;
+}
+
+.dock .btn--ghost {
+  box-shadow: var(--shadow-1);
 }
 
 /* Long forms put their call to action at the end rather than floating it over
@@ -901,6 +910,10 @@ main {
   padding: var(--s4) 0 0;
   margin-bottom: 0;
   background: none;
+}
+
+.dock--static .btn--ghost {
+  box-shadow: none;
 }
 
 /* A single trailing action at the foot of a scrolling screen. */
@@ -1125,23 +1138,25 @@ main {
   font-variant-numeric: tabular-nums;
 }
 
+/* Opaque paper base under each tinted wash so the ruled page background
+   never bleeds through status or update banners. */
 .status--ok {
-  background: var(--good-soft);
+  background: linear-gradient(var(--good-soft), var(--good-soft)), var(--paper);
   color: var(--good);
 }
 
 .status--warn {
-  background: var(--warn-soft);
+  background: linear-gradient(var(--warn-soft), var(--warn-soft)), var(--paper);
   color: var(--warn);
 }
 
 .status--bad {
-  background: var(--bad-soft);
+  background: linear-gradient(var(--bad-soft), var(--bad-soft)), var(--paper);
   color: var(--bad);
 }
 
 .status--info {
-  background: var(--brass-soft);
+  background: linear-gradient(var(--brass-soft), var(--brass-soft)), var(--paper);
   color: var(--brass-strong);
 }
 
@@ -1153,7 +1168,7 @@ main {
   margin: var(--s3) 0;
   padding: var(--s3) var(--s4);
   border-radius: var(--radius);
-  background: var(--brass-soft);
+  background: linear-gradient(var(--brass-soft), var(--brass-soft)), var(--paper);
   box-shadow: inset 0 0 0 1.5px var(--brass-edge);
   color: var(--brass-strong);
   font-size: var(--t-small);

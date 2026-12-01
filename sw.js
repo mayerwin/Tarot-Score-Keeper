@@ -29,7 +29,7 @@ const PRECACHE = [
   ['./', 'f9aedf8e45'],
   ['./index.html', 'f9aedf8e45'],
   ['./manifest.webmanifest', '19d44857dc'],
-  ['./styles/app.css', '6710e3aa0c'],
+  ['./styles/app.css', 'e033b779a5'],
   ['./src/chart.js', 'e7b2f4c273'],
   ['./src/dom.js', '184b9fdf6b'],
   ['./src/export.js', '23d8a46050'],
