@@ -24,8 +24,6 @@ const SUIT_GLYPH = { spades: '♠', hearts: '♥', diamonds: '♦', clubs: '♣'
 
 /** Session-local flag for optional exact points disclosure inside Ultra-Simplified mode. */
 let showExactInSimple = false;
-/** Preserves raw typing text (e.g. "47.") while the user is mid-decimal entry. */
-let ptsTyping = { dealId: null, side: null, text: null };
 /** Undo stack for the +0.5 / +1 / +2 / +3 / +4 / +5 quick pair-counting tap pad. */
 let tapStack = { dealId: null, side: null, steps: [] };
 
@@ -439,12 +437,31 @@ const TAP_STEPS = Object.freeze([
   { value: 5, label: '+5', key: 'five' },
 ]);
 
-function pointsEntryCard(game, deal) {
+/**
+ * Parse a user-typed card-point string accepting either comma or dot as decimal
+ * separator (`"47"`, `"47,5"`, `"47.5"`, `",5"`, `"47,"`).
+ */
+function parsePointsInput(raw) {
+  const s = String(raw ?? '').trim().replace(/\s+/g, '');
+  if (s === '') return { empty: true, valid: true, value: null };
+  if (!/^(\d+([.,]\d*)?|[.,]\d+)$/.test(s)) return { empty: false, valid: false, value: null };
+  const normalized = s.replace(',', '.');
+  const num = Number(normalized.endsWith('.') ? normalized.slice(0, -1) : normalized);
+  if (!Number.isFinite(num)) return { empty: false, valid: false, value: null };
+  return { empty: false, valid: true, value: M.roundHalf(num) };
+}
+
+function pointsEntryCard(game, deal, onLiveUpdate = () => {}) {
   const side = store.state.settings.pointsSide || 'attack';
   const target = M.targetForOudlers(deal.oudlers);
-  const attPts = Number.isFinite(deal.takerPoints) ? deal.takerPoints : null;
+  const currentAttVal = () => (Number.isFinite(deal.takerPoints) ? deal.takerPoints : null);
+  const currentShownVal = () => {
+    const a = currentAttVal();
+    return a === null ? null : side === 'attack' ? a : M.TOTAL_CARD_POINTS - a;
+  };
+  const attPts = currentAttVal();
   const defPts = attPts !== null ? M.TOTAL_CARD_POINTS - attPts : null;
-  const shownVal = side === 'attack' ? attPts : defPts;
+  const shownVal = currentShownVal();
   const defTarget = target !== null ? M.TOTAL_CARD_POINTS - target + 0.5 : null;
   const sideTarget = target !== null ? (side === 'attack' ? target : defTarget) : null;
 
@@ -452,15 +469,15 @@ function pointsEntryCard(game, deal) {
     tapStack = { dealId: deal.id, side, steps: [] };
   }
 
-  const setFromSide = (v) => {
+  const setFromSide = (v, options) => {
     const clean = M.roundHalf(v);
     if (clean === null) return;
-    store.setTakerPoints(side === 'attack' ? clean : M.TOTAL_CARD_POINTS - clean);
+    store.setTakerPoints(side === 'attack' ? clean : M.TOTAL_CARD_POINTS - clean, options);
   };
 
   const addTap = (delta) => {
-    ptsTyping = { dealId: null, side: null, text: null };
-    const base = shownVal !== null ? shownVal : 0;
+    const cur = currentShownVal();
+    const base = cur !== null ? cur : 0;
     const next = M.roundHalf(base + delta);
     const applied = Math.round((next - base) * 2) / 2;
     if (applied > 0) tapStack.steps.push(applied);
@@ -469,14 +486,13 @@ function pointsEntryCard(game, deal) {
 
   const undoTap = () => {
     if (!tapStack.steps.length) return;
-    ptsTyping = { dealId: null, side: null, text: null };
     const last = tapStack.steps.pop();
-    const base = shownVal !== null ? shownVal : 0;
+    const cur = currentShownVal();
+    const base = cur !== null ? cur : 0;
     setFromSide(Math.max(0, base - last));
   };
 
   const clearPoints = () => {
-    ptsTyping = { dealId: null, side: null, text: null };
     tapStack = { dealId: deal.id, side, steps: [] };
     store.setTakerPoints(null);
   };
@@ -501,7 +517,7 @@ function pointsEntryCard(game, deal) {
     );
   }
 
-  /* ---- Interactive Attack / Defense live split readout (updates at 60fps during slide!) ---- */
+  /* ---- Interactive Attack / Defense live split readout (updates at 60fps!) ---- */
   const attNumEl = el('strong', { class: 'ptsplit__val', text: attPts !== null ? formatNumber(attPts) : '—' });
   const defNumEl = el('strong', { class: 'ptsplit__val', text: defPts !== null ? formatNumber(defPts) : '—' });
   const attBadgeEl = el('span', { class: 'ptsplit__meta' });
@@ -535,7 +551,6 @@ function pointsEntryCard(game, deal) {
 
   const switchSide = (s) => {
     if (s === side) return;
-    ptsTyping = { dealId: null, side: null, text: null };
     tapStack = { dealId: deal.id, side: s, steps: [] };
     store.setSetting('pointsSide', s);
     store.render();
@@ -570,11 +585,32 @@ function pointsEntryCard(game, deal) {
     )
   );
 
-  /* ---- Numeric Input (left) + Live 60fps Range Slider (right) ---- */
-  const typingActive = ptsTyping.dealId === deal.id && ptsTyping.side === side && ptsTyping.text !== null;
-  const inputValue = typingActive ? ptsTyping.text : shownVal === null ? '' : String(shownVal);
+  /* ---- Numeric Input (left, localized decimal + auto-select) + 60fps Range Slider (right) ---- */
   const sliderVal = shownVal !== null ? shownVal : sideTarget !== null ? sideTarget : 45.5;
   const sliderPct = (100 * sliderVal) / M.TOTAL_CARD_POINTS;
+  let tapUndoBtn = null;
+  let tapClearBtn = null;
+  let trailEl = null;
+
+  const clearTapHistoryUI = () => {
+    tapStack = { dealId: deal.id, side, steps: [] };
+    if (tapUndoBtn) tapUndoBtn.disabled = true;
+    if (trailEl) trailEl.hidden = true;
+  };
+
+  const applySilentSideValue = (sideVal, { syncInput = false } = {}) => {
+    const clean = sideVal === null ? null : M.roundHalf(sideVal);
+    const attVal = clean === null ? null : side === 'attack' ? clean : M.TOTAL_CARD_POINTS - clean;
+    store.setTakerPoints(attVal, { silent: true });
+
+    const visualSlider = clean !== null ? clean : sideTarget !== null ? sideTarget : 45.5;
+    slider.value = String(visualSlider);
+    slider.style.setProperty('--pct', `${((100 * visualSlider) / M.TOTAL_CARD_POINTS).toFixed(2)}%`);
+    if (syncInput) numInput.value = clean !== null ? formatNumber(clean) : '';
+    syncSplitVisual(attVal);
+    if (tapClearBtn) tapClearBtn.disabled = clean === null;
+    onLiveUpdate();
+  };
 
   const slider = el('input', {
     class: 'ptslider__range',
@@ -587,66 +623,82 @@ function pointsEntryCard(game, deal) {
     'aria-label': t('play.result.sliderLabel', { side: t(`play.result.side.${side}`) }),
     dataset: { fk: 'ptsslider' },
     onInput: (event) => {
-      // Update DOM in-place during drag so touchscreens never drop pointer capture!
+      // Update DOM & persist silently during drag so touchscreens never drop pointer capture!
       const v = M.roundHalf(Number(event.target.value));
       if (v === null) return;
-      numInput.value = String(v);
-      slider.style.setProperty('--pct', `${((100 * v) / M.TOTAL_CARD_POINTS).toFixed(2)}%`);
-      syncSplitVisual(side === 'attack' ? v : M.TOTAL_CARD_POINTS - v);
+      clearTapHistoryUI();
+      applySilentSideValue(v, { syncInput: true });
     },
     onChange: (event) => {
       const v = M.roundHalf(Number(event.target.value));
-      ptsTyping = { dealId: null, side: null, text: null };
-      tapStack = { dealId: deal.id, side, steps: [] };
-      if (v !== null) setFromSide(v);
+      if (v === null) return;
+      clearTapHistoryUI();
+      applySilentSideValue(v, { syncInput: true });
     },
   });
 
+  let selectOnNextClick = false;
+  const selectInputAll = (input) => {
+    if (document.activeElement !== input || !input.value) return;
+    try {
+      input.setSelectionRange(0, input.value.length);
+    } catch {
+      input.select();
+    }
+  };
+
   const numInput = el('input', {
     class: 'input ptsinput__field',
-    type: 'number',
+    type: 'text',
     inputmode: 'decimal',
-    min: 0,
-    max: M.TOTAL_CARD_POINTS,
-    step: 0.5,
-    value: inputValue,
-    placeholder: sideTarget !== null ? String(sideTarget) : '0–91',
+    autocomplete: 'off',
+    autocorrect: 'off',
+    spellcheck: 'false',
+    enterkeyhint: 'done',
+    value: shownVal === null ? '' : formatNumber(shownVal),
+    placeholder: sideTarget !== null ? formatNumber(sideTarget) : '0–91',
     'aria-label': t(`play.result.side.${side}`),
     dataset: { fk: 'ptsinput' },
+    onFocus: (event) => {
+      selectOnNextClick = true;
+      const targetEl = event.target;
+      selectInputAll(targetEl);
+      requestAnimationFrame(() => selectInputAll(targetEl));
+    },
+    onMouseUp: (event) => {
+      if (!selectOnNextClick) return;
+      event.preventDefault();
+      selectInputAll(event.target);
+    },
+    onClick: (event) => {
+      if (!selectOnNextClick) return;
+      selectOnNextClick = false;
+      selectInputAll(event.target);
+    },
+    onKeyDown: (event) => {
+      selectOnNextClick = false;
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        event.target.blur();
+      }
+    },
     onInput: (event) => {
-      const raw = event.target.value;
-      const trimmed = raw.trim();
-      tapStack = { dealId: deal.id, side, steps: [] };
-      if (trimmed === '') {
-        ptsTyping = { dealId: null, side: null, text: null };
-        store.setTakerPoints(null);
+      selectOnNextClick = false;
+      clearTapHistoryUI();
+      const parsed = parsePointsInput(event.target.value);
+      if (parsed.empty) {
+        applySilentSideValue(null);
         return;
       }
-      if (/[.,]$/.test(trimmed)) {
-        ptsTyping = { dealId: deal.id, side, text: raw };
-        return;
-      }
-      const parsed = Number(trimmed.replace(',', '.'));
-      if (Number.isFinite(parsed)) {
-        ptsTyping = { dealId: deal.id, side, text: raw };
-        setFromSide(parsed);
-      }
+      if (!parsed.valid) return;
+      applySilentSideValue(parsed.value);
     },
-    onBlur: () => {
-      if (ptsTyping.text !== null) {
-        ptsTyping = { dealId: null, side: null, text: null };
-        store.render();
-      }
-    },
-    onChange: (event) => {
-      const raw = event.target.value.trim();
-      ptsTyping = { dealId: null, side: null, text: null };
-      if (raw === '') {
-        store.setTakerPoints(null);
-        return;
-      }
-      const parsed = Number(raw.replace(',', '.'));
-      if (Number.isFinite(parsed)) setFromSide(parsed);
+    onBlur: (event) => {
+      selectOnNextClick = false;
+      // Canonical localized formatting (e.g. "47,5" in French, "47.5" in English)
+      // without rebuilding the DOM so a direct tap on "Record deal" never drops!
+      const cur = currentShownVal();
+      event.target.value = cur !== null ? formatNumber(cur) : '';
     },
   });
 
@@ -673,6 +725,28 @@ function pointsEntryCard(game, deal) {
   );
 
   /* ---- Ultra-simple pair-counting tap pad (+0.5, +1, +2, +3, +4, +5) + Undo / Reset ---- */
+  tapUndoBtn = el('button', {
+    type: 'button',
+    class: 'chip chip--sm',
+    disabled: tapStack.steps.length === 0,
+    dataset: { fk: 'tapundo' },
+    'aria-label': t('play.tap.undo'),
+    title: t('play.tap.undo'),
+    text: `↩ ${t('play.tap.undo')}`,
+    onClick: undoTap,
+  });
+
+  tapClearBtn = el('button', {
+    type: 'button',
+    class: 'chip chip--sm',
+    disabled: shownVal === null,
+    dataset: { fk: 'tapclear' },
+    'aria-label': t('play.tap.clear'),
+    title: t('play.tap.clear'),
+    text: '0',
+    onClick: clearPoints,
+  });
+
   const tapHeader = el(
     'div',
     { class: 'tappad__head' },
@@ -687,32 +761,13 @@ function pointsEntryCard(game, deal) {
             dataset: { fk: 'ptstarget' },
             text: t('play.result.setTarget', { n: formatNumber(sideTarget) }),
             onClick: () => {
-              ptsTyping = { dealId: null, side: null, text: null };
               tapStack = { dealId: deal.id, side, steps: [] };
               setFromSide(sideTarget);
             },
           })
         : null,
-      el('button', {
-        type: 'button',
-        class: 'chip chip--sm',
-        disabled: tapStack.steps.length === 0,
-        dataset: { fk: 'tapundo' },
-        'aria-label': t('play.tap.undo'),
-        title: t('play.tap.undo'),
-        text: `↩ ${t('play.tap.undo')}`,
-        onClick: undoTap,
-      }),
-      el('button', {
-        type: 'button',
-        class: 'chip chip--sm',
-        disabled: shownVal === null,
-        dataset: { fk: 'tapclear' },
-        'aria-label': t('play.tap.clear'),
-        title: t('play.tap.clear'),
-        text: '0',
-        onClick: clearPoints,
-      })
+      tapUndoBtn,
+      tapClearBtn
     )
   );
 
@@ -742,6 +797,7 @@ function pointsEntryCard(game, deal) {
           .map((v) => `+${formatNumber(v)}`)
           .join(' · ')
       : null;
+  trailEl = trailText ? el('p', { class: 'hint taptrail', text: `${t('play.tap.trail')}: ${trailText}` }) : null;
 
   return panel(
     el(
@@ -758,7 +814,7 @@ function pointsEntryCard(game, deal) {
       el('div', { class: 'ptsbar' }, numInput, sliderWrap),
       tapHeader,
       tapGrid,
-      trailText ? el('p', { class: 'hint taptrail', text: `${t('play.tap.trail')}: ${trailText}` }) : null
+      trailEl
     )
   );
 }
@@ -865,137 +921,7 @@ function bonusesCard(game, deal, dealIndex) {
   return panel(...children);
 }
 
-function renderResultPhase(game, deal, dealIndex, running) {
-  const fragNodes = [];
-  const active = M.activePlayerIds(game, deal);
-  const needsPartner = M.dealHasPartnerRole(game, deal);
-  const isSimple = game.cfg.mode === 'simple';
-
-  fragNodes.push(resultStatus(game, deal));
-
-  /* ---- Partner selection (5+ active players) ---- */
-  if (needsPartner) {
-    const taker = M.playerById(game, deal.takerId);
-    const kingNote =
-      deal.calledKing && deal.calledKing !== 'self'
-        ? ` · ${SUIT_GLYPH[deal.calledKing]} ${t(`suit.${deal.calledKing}`)}`
-        : '';
-
-    const partnerPicker = el('div', {
-      class: 'picker',
-      role: 'group',
-      'aria-label': t('play.result.partnerTitle', { name: taker ? taker.name : '' }),
-    });
-    for (const pid of active) {
-      if (pid === deal.takerId) continue;
-      const p = M.playerById(game, pid);
-      partnerPicker.appendChild(
-        el(
-          'button',
-          {
-            type: 'button',
-            'aria-pressed': String(!deal.alone && deal.partnerId === pid),
-            dataset: { fk: `partner:${pid}` },
-            onClick: () => store.setPartner(pid),
-          },
-          el('span', { class: 'dot', style: { background: p.color } }),
-          el('span', { text: p.name })
-        )
-      );
-    }
-    partnerPicker.appendChild(
-      el(
-        'button',
-        {
-          type: 'button',
-          'aria-pressed': String(deal.alone === true),
-          dataset: { fk: 'partner:alone' },
-          onClick: () => store.setAlone(!deal.alone),
-        },
-        el('span', { text: t('play.alone') })
-      )
-    );
-
-    fragNodes.push(
-      panel(
-        el(
-          'div',
-          { class: 'panel__pad' },
-          el('div', {
-            class: 'picker__label',
-            text: `${t('play.result.partnerTitle', { name: taker ? taker.name : '' })}${kingNote}`,
-          }),
-          partnerPicker
-        )
-      )
-    );
-  }
-
-  /* ---- Outcome / Card Points ---- */
-  if (isSimple) {
-    const won = M.dealAttackWon(deal);
-    const outcomeRow = el(
-      'div',
-      { class: 'bidgrid', role: 'group', 'aria-label': t('play.result.outcomeTitle') },
-      el(
-        'button',
-        {
-          type: 'button',
-          class: ['bidchip bidchip--win', won === true ? 'is-selected' : null],
-          'aria-pressed': String(won === true),
-          dataset: { fk: 'outcome:win' },
-          onClick: () => store.setAttackWon(true),
-        },
-        icon('check'),
-        el('strong', { text: t('play.result.attackWon') })
-      ),
-      el(
-        'button',
-        {
-          type: 'button',
-          class: ['bidchip bidchip--lose', won === false ? 'is-selected' : null],
-          'aria-pressed': String(won === false),
-          dataset: { fk: 'outcome:lose' },
-          onClick: () => store.setAttackWon(false),
-        },
-        icon('shield'),
-        el('strong', { text: t('play.result.defenseWon') })
-      )
-    );
-
-    fragNodes.push(
-      panel(
-        el(
-          'div',
-          { class: 'panel__pad' },
-          el('div', { class: 'picker__label', text: t('play.result.outcomeTitle') }),
-          outcomeRow,
-          el(
-            'button',
-            {
-              type: 'button',
-              class: 'btn btn--quiet btn--inrow spaced--sm',
-              dataset: { fk: 'toggleexact' },
-              text: showExactInSimple ? t('play.result.hideExact') : t('play.result.showExact'),
-              onClick: () => {
-                showExactInSimple = !showExactInSimple;
-                store.render();
-              },
-            }
-          )
-        )
-      )
-    );
-
-    if (showExactInSimple) {
-      fragNodes.push(pointsEntryCard(game, deal));
-    }
-  } else {
-    fragNodes.push(pointsEntryCard(game, deal));
-    fragNodes.push(bonusesCard(game, deal, dealIndex));
-  }
-
-  /* ---- Live Score Preview Ledger ---- */
+function buildPreviewLedger(game, deal, dealIndex, running, needsPartner) {
   const { scores, detail } = M.calcDealScores(game, deal, game.cfg);
   const previewList = el('section', { class: 'panel ledger' });
   previewList.appendChild(
@@ -1059,32 +985,189 @@ function renderResultPhase(game, deal, dealIndex, running) {
       )
     );
   }
+  return previewList;
+}
 
-  fragNodes.push(previewList);
+function renderResultPhase(game, deal, dealIndex, running) {
+  const fragNodes = [];
+  const active = M.activePlayerIds(game, deal);
+  const needsPartner = M.dealHasPartnerRole(game, deal);
+  const isSimple = game.cfg.mode === 'simple';
 
-  /* ---- Dock ---- */
+  let statusNode = resultStatus(game, deal);
+  fragNodes.push(statusNode);
+
+  let winChip = null;
+  let loseChip = null;
+  let previewNode = buildPreviewLedger(game, deal, dealIndex, running, needsPartner);
   const st = M.resultState(game, deal);
-  fragNodes.push(
-    el(
-      'div',
-      { class: 'dock' },
+  const recordBtn = el(
+    'button',
+    {
+      type: 'button',
+      class: 'btn btn--primary btn--block',
+      disabled: !st.ok,
+      dataset: { fk: 'recorddeal' },
+      onClick: () => {
+        const idx = store.recordDeal();
+        if (idx !== null) toast(t('play.recorded', { n: idx + 1 }));
+      },
+    },
+    icon('check'),
+    el('span', { text: store.isCorrecting() ? t('play.editing.save') : t('play.record') })
+  );
+
+  // Refresh dependent sections in-place so typing in the numeric input or dragging
+  // the slider never destroys the focused element or drops touch pointer capture.
+  const onLiveUpdate = () => {
+    const nextStatus = resultStatus(game, deal);
+    statusNode.replaceWith(nextStatus);
+    statusNode = nextStatus;
+
+    const nextPreview = buildPreviewLedger(game, deal, dealIndex, running, needsPartner);
+    previewNode.replaceWith(nextPreview);
+    previewNode = nextPreview;
+
+    recordBtn.disabled = !M.resultState(game, deal).ok;
+
+    if (winChip && loseChip) {
+      const w = M.dealAttackWon(deal);
+      winChip.classList.toggle('is-selected', w === true);
+      winChip.setAttribute('aria-pressed', String(w === true));
+      loseChip.classList.toggle('is-selected', w === false);
+      loseChip.setAttribute('aria-pressed', String(w === false));
+    }
+  };
+
+  /* ---- Partner selection (5+ active players) ---- */
+  if (needsPartner) {
+    const taker = M.playerById(game, deal.takerId);
+    const kingNote =
+      deal.calledKing && deal.calledKing !== 'self'
+        ? ` · ${SUIT_GLYPH[deal.calledKing]} ${t(`suit.${deal.calledKing}`)}`
+        : '';
+
+    const partnerPicker = el('div', {
+      class: 'picker',
+      role: 'group',
+      'aria-label': t('play.result.partnerTitle', { name: taker ? taker.name : '' }),
+    });
+    for (const pid of active) {
+      if (pid === deal.takerId) continue;
+      const p = M.playerById(game, pid);
+      partnerPicker.appendChild(
+        el(
+          'button',
+          {
+            type: 'button',
+            'aria-pressed': String(!deal.alone && deal.partnerId === pid),
+            dataset: { fk: `partner:${pid}` },
+            onClick: () => store.setPartner(pid),
+          },
+          el('span', { class: 'dot', style: { background: p.color } }),
+          el('span', { text: p.name })
+        )
+      );
+    }
+    partnerPicker.appendChild(
       el(
         'button',
         {
           type: 'button',
-          class: 'btn btn--primary btn--block',
-          disabled: !st.ok,
-          dataset: { fk: 'recorddeal' },
-          onClick: () => {
-            const idx = store.recordDeal();
-            if (idx !== null) toast(t('play.recorded', { n: idx + 1 }));
-          },
+          'aria-pressed': String(deal.alone === true),
+          dataset: { fk: 'partner:alone' },
+          onClick: () => store.setAlone(!deal.alone),
         },
-        icon('check'),
-        el('span', { text: store.isCorrecting() ? t('play.editing.save') : t('play.record') })
+        el('span', { text: t('play.alone') })
       )
-    )
-  );
+    );
+
+    fragNodes.push(
+      panel(
+        el(
+          'div',
+          { class: 'panel__pad' },
+          el('div', {
+            class: 'picker__label',
+            text: `${t('play.result.partnerTitle', { name: taker ? taker.name : '' })}${kingNote}`,
+          }),
+          partnerPicker
+        )
+      )
+    );
+  }
+
+  /* ---- Outcome / Card Points ---- */
+  if (isSimple) {
+    const won = M.dealAttackWon(deal);
+    winChip = el(
+      'button',
+      {
+        type: 'button',
+        class: ['bidchip bidchip--win', won === true ? 'is-selected' : null],
+        'aria-pressed': String(won === true),
+        dataset: { fk: 'outcome:win' },
+        onClick: () => store.setAttackWon(true),
+      },
+      icon('check'),
+      el('strong', { text: t('play.result.attackWon') })
+    );
+    loseChip = el(
+      'button',
+      {
+        type: 'button',
+        class: ['bidchip bidchip--lose', won === false ? 'is-selected' : null],
+        'aria-pressed': String(won === false),
+        dataset: { fk: 'outcome:lose' },
+        onClick: () => store.setAttackWon(false),
+      },
+      icon('shield'),
+      el('strong', { text: t('play.result.defenseWon') })
+    );
+    const outcomeRow = el(
+      'div',
+      { class: 'bidgrid', role: 'group', 'aria-label': t('play.result.outcomeTitle') },
+      winChip,
+      loseChip
+    );
+
+    fragNodes.push(
+      panel(
+        el(
+          'div',
+          { class: 'panel__pad' },
+          el('div', { class: 'picker__label', text: t('play.result.outcomeTitle') }),
+          outcomeRow,
+          el(
+            'button',
+            {
+              type: 'button',
+              class: 'btn btn--quiet btn--inrow spaced--sm',
+              dataset: { fk: 'toggleexact' },
+              text: showExactInSimple ? t('play.result.hideExact') : t('play.result.showExact'),
+              onClick: () => {
+                showExactInSimple = !showExactInSimple;
+                store.render();
+              },
+            }
+          )
+        )
+      )
+    );
+
+    if (showExactInSimple) {
+      fragNodes.push(pointsEntryCard(game, deal, onLiveUpdate));
+    }
+  } else {
+    fragNodes.push(pointsEntryCard(game, deal, onLiveUpdate));
+    fragNodes.push(bonusesCard(game, deal, dealIndex));
+  }
+
+  /* ---- Live Score Preview Ledger ---- */
+  fragNodes.push(previewNode);
+
+  /* ---- Dock ---- */
+  fragNodes.push(el('div', { class: 'dock' }, recordBtn));
 
   return fragNodes;
 }

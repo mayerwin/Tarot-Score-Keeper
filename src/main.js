@@ -298,9 +298,14 @@ function registerServiceWorker() {
     navigator.serviceWorker
       .register('./sw.js')
       .then((registration) => {
-        if (registration.active) {
+        const markOfflineReady = () => {
           store.state.offline.ready = true;
-          render();
+          const note = document.querySelector('[data-offline-msg]');
+          if (note) note.textContent = t('settings.offline.ready');
+        };
+
+        if (registration.active) {
+          markOfflineReady();
         }
 
         const offerUpdate = (worker) => {
@@ -324,10 +329,7 @@ function registerServiceWorker() {
           worker.addEventListener('statechange', () => {
             if (worker.state !== 'installed') return;
             if (navigator.serviceWorker.controller) offerUpdate(worker);
-            else {
-              store.state.offline.ready = true;
-              render();
-            }
+            else markOfflineReady();
           });
         };
         registration.addEventListener('updatefound', () => track(registration.installing));

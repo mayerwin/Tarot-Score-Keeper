@@ -235,7 +235,9 @@ function offlinePanel() {
       ? t('settings.offline.ready')
       : t('settings.offline.pending');
 
-  const box = panel(el('div', { class: 'panel__pad' }, el('p', { class: 'hint', text: message })));
+  const box = panel(
+    el('div', { class: 'panel__pad' }, el('p', { class: 'hint', dataset: { offlineMsg: '' }, text: message }))
+  );
 
   if (updateReady && typeof applyUpdate === 'function') {
     box.appendChild(

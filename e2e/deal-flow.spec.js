@@ -191,3 +191,143 @@ test('Live 91-pt Attack/Defense slider, quick +0.5..+5 tap pad, Undo/Reset, and 
   await page.locator('button', { hasText: 'Reopen the game' }).click();
   await expect(page.locator('.toast')).toContainText('Game reopened');
 });
+
+test('Typing card points character-by-character in French: auto-select replaces value, commas stay consistent, never loses input, and records on first tap', async ({ page }) => {
+  await seedGame(page, { players: FOUR, targetDeals: 2, settings: { lang: 'fr' } });
+
+  // Advance to Result phase (Ana takes Prise, 2 oudlers -> target 41)
+  await page.locator('.takerrow__pick', { hasText: 'Ana' }).click();
+  await page.locator('[data-fk="bid:prise"]').click();
+  await page.locator('[data-fk="lockcontract"]').click();
+  await page.locator('[data-fk="oudler:2"]').click();
+
+  const input = page.locator('[data-fk="ptsinput"]');
+
+  // 1. Type "47,5" character-by-character using real keyboard events (including intermediate "47,")
+  await input.click();
+  await page.keyboard.type('4');
+  await expect(input).toHaveValue('4');
+  await page.keyboard.type('7');
+  await expect(input).toHaveValue('47');
+  await page.keyboard.type(',');
+  // Typing trailing comma must NOT erase 47 or wipe the input!
+  await expect(input).toHaveValue('47,');
+  await expect(page.locator('[data-fk="ptside:attack"]')).toContainText('47');
+  await page.keyboard.type('5');
+  await expect(input).toHaveValue('47,5');
+  // Consistent French comma formatting in input, Attack tile (47,5), and Defense tile (43,5)!
+  await expect(page.locator('[data-fk="ptside:attack"]')).toContainText('47,5');
+  await expect(page.locator('[data-fk="ptside:defense"]')).toContainText('43,5');
+  // Live preview & Record button updated WITHOUT needing blur!
+  // 47.5 vs 41 -> +7 (FFT half-point to winning camp) -> unit = 25 + 7 = 32 -> Ana +96
+  await expect(page.locator('#main')).toContainText('+96');
+  await expect(page.locator('[data-fk="recorddeal"]')).toBeEnabled();
+
+  // 2. Blur & click back into input -> existing "47,5" is auto-selected so typing "52" replaces it cleanly!
+  await input.blur();
+  await expect(input).toHaveValue('47,5');
+  await input.click();
+  const selected = await input.evaluate((el) => el.value.slice(el.selectionStart, el.selectionEnd));
+  expect(selected).toBe('47,5');
+
+  // Type "52" directly (no manual backspace!) -> replaces "47,5" completely!
+  await page.keyboard.type('52');
+  await expect(input).toHaveValue('52');
+  await expect(page.locator('[data-fk="ptside:attack"]')).toContainText('52');
+  await expect(page.locator('[data-fk="ptside:defense"]')).toContainText('39');
+
+  // 3. Typing dot "." in French also works and canonicalizes to French comma "," on blur!
+  await input.blur();
+  await input.click();
+  await page.keyboard.type('48.5');
+  await expect(page.locator('[data-fk="ptside:attack"]')).toContainText('48,5');
+  await input.blur();
+  await expect(input).toHaveValue('48,5');
+
+  // 4. Sliding in French ALSO formats input with French comma "," (never a dot!)
+  await page.locator('[data-fk="ptsslider"]').evaluate((el) => {
+    el.value = '42.5';
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await expect(input).toHaveValue('42,5');
+  await expect(page.locator('[data-fk="ptside:attack"]')).toContainText('42,5');
+  await expect(page.locator('[data-fk="ptside:defense"]')).toContainText('48,5');
+
+  // 5. Mixing silent typing + tap pad (+5 after typing 40 -> 45,5 after +0,5!)
+  await input.click();
+  await page.keyboard.type('40');
+  await expect(input).toHaveValue('40');
+  await page.locator('[data-fk="tap:5"]').click();
+  await expect(input).toHaveValue('45');
+  await page.locator('[data-fk="tap:0.5"]').click();
+  await expect(input).toHaveValue('45,5');
+
+  // 6. Backspacing to empty clears cleanly and keeps focus so new typing works immediately
+  await input.click();
+  await page.keyboard.press('Backspace');
+  await expect(input).toHaveValue('');
+  await expect(page.locator('[data-fk="recorddeal"]')).toBeDisabled();
+  await page.keyboard.type('50,5');
+  await expect(input).toHaveValue('50,5');
+  await expect(page.locator('[data-fk="recorddeal"]')).toBeEnabled();
+
+  // 7. Clicking Record deal DIRECTLY while input still has focus commits 50,5 on the VERY FIRST TAP!
+  // 50.5 vs 41 -> +10 -> unit = 25 + 10 = 35 -> Ana +105
+  await page.locator('[data-fk="recorddeal"]').click();
+  await expect(page.locator('.roundhead__title')).toContainText('Donne 2');
+  await page.locator('[data-fk="tab:board"]').click();
+  await expect(page.locator('.board__score').first()).toHaveText('105');
+
+  // 8. Reloading preserves the recorded score and French comma on Defense placeholder too
+  await page.locator('[data-fk="tab:play"]').click();
+  await page.locator('.takerrow__pick', { hasText: 'Ana' }).click();
+  await page.locator('[data-fk="bid:prise"]').click();
+  await page.locator('[data-fk="lockcontract"]').click();
+  await page.locator('[data-fk="oudler:2"]').click();
+  await page.locator('[data-fk="ptside:defense"]').click();
+  await expect(page.locator('[data-fk="ptsinput"]')).toHaveAttribute('placeholder', '50,5');
+});
+
+test('Mobile touchscreen tap on points input selects existing value and replaces it cleanly in French', async ({ browser }) => {
+  const ctx = await browser.newContext({
+    viewport: { width: 412, height: 915 },
+    hasTouch: true,
+    isMobile: true,
+    locale: 'fr-FR',
+  });
+  const page = await ctx.newPage();
+
+  await seedGame(page, { players: FOUR, targetDeals: 2, settings: { lang: 'fr' } });
+  await page.locator('.takerrow__pick', { hasText: 'Ana' }).tap();
+  await page.locator('[data-fk="bid:garde"]').tap();
+  await page.locator('[data-fk="lockcontract"]').tap();
+  await page.locator('[data-fk="oudler:2"]').tap();
+
+  // Seed an existing decimal value via tap pad (+5 × 9 + 0,5 = 45,5)
+  for (let i = 0; i < 9; i++) await page.locator('[data-fk="tap:5"]').tap();
+  await page.locator('[data-fk="tap:0.5"]').tap();
+
+  const input = page.locator('[data-fk="ptsinput"]');
+  await expect(input).toHaveValue('45,5');
+
+  // Tap input on mobile -> existing "45,5" is selected so typing "51,5" replaces it directly!
+  await input.tap();
+  await page.waitForTimeout(50);
+  const sel = await input.evaluate((el) => el.value.slice(el.selectionStart, el.selectionEnd));
+  expect(sel).toBe('45,5');
+
+  await page.keyboard.type('51,5');
+  await expect(input).toHaveValue('51,5');
+  await expect(page.locator('[data-fk="ptside:attack"]')).toContainText('51,5');
+  await expect(page.locator('[data-fk="ptside:defense"]')).toContainText('39,5');
+
+  // Tap Record deal directly while focused!
+  // 51.5 vs 41 -> +11 -> Garde (×2) -> unit = (25 + 11)*2 = 72 -> Ana +216
+  await page.locator('[data-fk="recorddeal"]').tap();
+  await expect(page.locator('.roundhead__title')).toContainText('Donne 2');
+  await page.locator('[data-fk="tab:board"]').tap();
+  await expect(page.locator('.board__score').first()).toHaveText('216');
+
+  await ctx.close();
+});

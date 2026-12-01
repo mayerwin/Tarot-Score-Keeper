@@ -137,7 +137,7 @@ npm run serve          # Serve locally at http://localhost:8000
 ```sh
 npm ci                 # Dev tooling only (Playwright)
 npm test               # 116 unit tests (Node test runner)
-npm run test:e2e       # 38 browser E2E tests (Playwright)
+npm run test:e2e       # 40 browser E2E tests (Playwright)
 npm run test:all       # Full test suite
 npm run study          # Reproduce the 10,000-game scoring study
 ```

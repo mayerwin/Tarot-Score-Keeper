@@ -157,12 +157,12 @@ function persistGame() {
   state.saveError = result.quota ? 'quota' : 'failed';
 }
 
-export function commit(mutator) {
+export function commit(mutator, { silent = false } = {}) {
   if (!state.game) return;
   mutator(state.game);
   M.syncEntries(state.game);
   persistGame();
-  render();
+  if (!silent) render();
 }
 
 /* ----------------------------------------------------------------- views */
@@ -390,7 +390,7 @@ export function setOudlers(oudlers) {
   });
 }
 
-export function setTakerPoints(points) {
+export function setTakerPoints(points, options) {
   const deal = currentDeal();
   if (!deal) return;
   commit(() => {
@@ -402,7 +402,7 @@ export function setTakerPoints(points) {
     } else {
       deal.attackWon = null;
     }
-  });
+  }, options);
 }
 
 export function setAttackWon(won) {
