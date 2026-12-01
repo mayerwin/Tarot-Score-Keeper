@@ -660,10 +660,14 @@ function pointsEntryCard(game, deal, onLiveUpdate = () => {}) {
     'aria-label': t(`play.result.side.${side}`),
     dataset: { fk: 'ptsinput' },
     onFocus: (event) => {
-      selectOnNextClick = true;
       const targetEl = event.target;
+      const valueAtFocus = targetEl.value;
+      selectOnNextClick = Boolean(valueAtFocus);
+      if (!selectOnNextClick) return;
       selectInputAll(targetEl);
-      requestAnimationFrame(() => selectInputAll(targetEl));
+      requestAnimationFrame(() => {
+        if (selectOnNextClick && targetEl.value === valueAtFocus) selectInputAll(targetEl);
+      });
     },
     onMouseUp: (event) => {
       if (!selectOnNextClick) return;

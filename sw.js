@@ -56,7 +56,7 @@ const PRECACHE = [
   ['./src/views/deals.js', 'c9653344cb'],
   ['./src/views/dealsheet.js', '5a7389ea77'],
   ['./src/views/games.js', '6fa8a9a612'],
-  ['./src/views/play.js', '437cef320a'],
+  ['./src/views/play.js', '9dff55ae56'],
   ['./src/views/settings.js', 'ba62a2899e'],
   ['./src/views/setup.js', 'f262fcafdc'],
   ['./src/views/share.js', 'b8f6c0f361'],
