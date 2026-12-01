@@ -225,7 +225,7 @@ async function captureLocale(browser, lang) {
   await cleanAndScroll(page, 0);
   await page.screenshot({ path: join(outDir, '03_play_contract.png') });
 
-  // 4. Play — Phase 2: Result, Oudlers, Card Scanner & Live Score Preview
+  // 4. Play — Phase 2: Result, Oudlers, Live 91-pt Slider & Pair Tap Counter
   await setGameState(page, { lang, resultPhase: true, theme: 'light', gameName });
   await page.evaluate(async () => {
     const store = await import('/src/store.js');

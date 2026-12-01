@@ -3,7 +3,7 @@
 # ★ Le Tarot
 
 **Anotador sin conexión para Tarot francés (3–6+ jugadores)**<br>
-<sub>Oficial FFT · Simplificado estilo Belote · Ultra-simplificado Victoria/Derrota · Escáner de cartas local</sub>
+<sub>Oficial FFT · Simplificado estilo Belote · Ultra-simplificado Victoria/Derrota · Deslizador 91 pts y Teclado rápido</sub>
 
 <br>
 
@@ -33,7 +33,7 @@
 
 - 📶 **100 % Offline-First (PWA)**: Cero dependencias en ejecución, fuentes locales y Service Worker con hash de contenido.
 - 🔄 **Cambio de método en vivo**: Cambia en cualquier momento entre **Oficial FFT**, **Estilo Belote** y **Ultra-simplificado** — todas las manos se recalculan al instante a partir de los datos brutos.
-- 📷 **Escáner de cartas IA en el dispositivo**: Extiende un montón, haz una foto, obtén comprobación instantánea de nitidez/luz/reflejos y un resumen editable, más **modo de verificación con dos montones** (78 cartas / 91 puntos / 3 bouts — todo local sin subir nada).
+- 🎚️ **Deslizador de 91 pts en vivo y teclado rápido por pares**: Escribe el número, desliza entre `0` y `91` viendo Ataque y Defensa al instante, o cuenta de dos en dos con **`+0,5 / +1 / +2 / +3 / +4 / +5`** (+ Deshacer y prima `+10` *Petit au bout* aparte).
 - 👑 **3–10 jugadores**: 3, 4, 5 jugadores (*Llamada al Rey* + solo) y 6+ con descanso rotativo (*mort*).
 - 🔗 **Compartir sin servidor**: Toda la partida cabe comprimida en un solo enlace (`#g=…`).
 
@@ -47,7 +47,7 @@
 |:---:|:---:|
 | <img src="docs/screenshots/es/01_setup_players.png" width="360" alt="Jugadores" /> | <img src="docs/screenshots/es/02_setup_scoring.png" width="360" alt="Métodos" /> |
 
-| 3️⃣ Fase 1: Contrato | 4️⃣ Fase 2: Resultado y Escáner |
+| 3️⃣ Fase 1: Contrato | 4️⃣ Fase 2: Resultado, Deslizador y Teclado |
 |:---:|:---:|
 | <img src="docs/screenshots/es/03_play_contract.png" width="360" alt="Contrato" /> | <img src="docs/screenshots/es/04_play_result.png" width="360" alt="Resultado" /> |
 

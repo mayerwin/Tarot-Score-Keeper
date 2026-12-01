@@ -3,7 +3,7 @@
 # ★ Le Tarot
 
 **Segnapunti offline-first per il Tarot francese (3–6+ giocatori)**<br>
-<sub>Ufficiale FFT · Semplificato stile Belote · Ultra-semplificato Vittoria/Sconfitta · Scanner carte su dispositivo</sub>
+<sub>Ufficiale FFT · Semplificato stile Belote · Ultra-semplificato Vittoria/Sconfitta · Cursore 91 pt e Tastierino rapido</sub>
 
 <br>
 
@@ -33,7 +33,7 @@
 
 - 📶 **100 % Offline-First (PWA)**: Zero dipendenze a runtime, font locali e Service Worker con hash dei contenuti.
 - 🔄 **Cambio metodo in diretta**: Passa in qualsiasi momento tra **Ufficiale FFT**, **Stile Belote** e **Ultra-semplificato** — tutte le mani vengono ricalcolate all’istante dai dati grezzi.
-- 📷 **Scanner carte IA sul dispositivo**: Disponi un mazzetto sul tavolo, scatta una foto, controllo qualità istantaneo (sfocatura, luce, riflessi, numero di carte), riepilogo modificabile e **modalità verifica doppio mazzetto** (78 carte / 91 punti / 3 bout — zero invii a server).
+- 🎚️ **Cursore 91 pt in diretta e tastierino rapido a coppie**: Inserisci il numero, trascina il cursore `0–91` vedendo subito Attacco e Difesa, oppure conta due carte alla volta con **`+0,5 / +1 / +2 / +3 / +4 / +5`** (+ Annulla e premio `+10` *Petit au bout* separato).
 - 👑 **3–10 giocatori**: 3, 4, 5 giocatori (*Chiamata al Re* + da solo) e 6+ con *morto* a rotazione.
 - 🔗 **Condivisione senza server**: L’intera partita compressa in un solo link (`#g=…`).
 
@@ -47,7 +47,7 @@
 |:---:|:---:|
 | <img src="docs/screenshots/it/01_setup_players.png" width="360" alt="Giocatori" /> | <img src="docs/screenshots/it/02_setup_scoring.png" width="360" alt="Metodi" /> |
 
-| 3️⃣ Fase 1: Contratto | 4️⃣ Fase 2: Risultato e Scanner |
+| 3️⃣ Fase 1: Contratto | 4️⃣ Fase 2: Risultato, Cursore e Tastierino |
 |:---:|:---:|
 | <img src="docs/screenshots/it/03_play_contract.png" width="360" alt="Contratto" /> | <img src="docs/screenshots/it/04_play_result.png" width="360" alt="Risultato" /> |
 

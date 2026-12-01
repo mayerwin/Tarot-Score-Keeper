@@ -3,7 +3,7 @@
 # ★ Le Tarot
 
 **Offline-Punktezähler für Französisches Tarot (3–6+ Spieler)**<br>
-<sub>Offizielle FFT-Regeln · Vereinfacht (Belote-Stil) · Ultra-vereinfacht (Sieg/Niederlage) · Lokaler Kartenscanner</sub>
+<sub>Offizielle FFT-Regeln · Vereinfacht (Belote-Stil) · Ultra-vereinfacht (Sieg/Niederlage) · Live-91-Punkte-Regler & Schnellzähler</sub>
 
 <br>
 
@@ -33,7 +33,7 @@
 
 - 📶 **100 % Offline-First (PWA)**: Keine Laufzeitabhängigkeiten, lokale Schriftarten, inhaltsgehashter Service Worker.
 - 🔄 **Live-Wechsel der Zählweise**: Wechsle jederzeit mitten im Spiel zwischen **Offiziell (FFT)**, **Belote-Stil** und **Ultra-vereinfacht** — alle Spiele werden sofort aus den Rohdaten neu berechnet.
-- 📷 **Lokaler KI-Kartenscanner**: Karten flach fotografieren, sofortige Qualitätsprüfung (Schärfe, Licht, Blendung, Kartenanzahl), interaktive Zusammenfassung und optionaler **Zwei-Stapel-Prüfmodus** (78 Karten / 91 Punkte / 3 Bouts — komplett lokal im Browser).
+- 🎚️ **Live-91-Punkte-Regler & Paar-Schnellzähler**: Zahl eintippen, am `0–91`-Regler schieben (Angriff & Verteidigung sofort sichtbar) oder paarweise mit **`+0,5 / +1 / +2 / +3 / +4 / +5`** zählen (+ Rückgängig und separater `+10` *Petit au bout*).
 - 👑 **3–10 Spieler**: 3er-, 4er-, 5er-Tarot (*Appel au Roi* + Solo) sowie 6+ mit rotierendem Aussetzer (*Mort*).
 - 🔗 **Teilen ohne Server**: Die gesamte Partie passt komprimiert in einen einzigen Link (`#g=…`).
 
@@ -47,7 +47,7 @@
 |:---:|:---:|
 | <img src="docs/screenshots/de/01_setup_players.png" width="360" alt="Spieler" /> | <img src="docs/screenshots/de/02_setup_scoring.png" width="360" alt="Zählmethoden" /> |
 
-| 3️⃣ Phase 1: Ansage | 4️⃣ Phase 2: Ergebnis & Scanner |
+| 3️⃣ Phase 1: Ansage | 4️⃣ Phase 2: Ergebnis, Regler & Zähler |
 |:---:|:---:|
 | <img src="docs/screenshots/de/03_play_contract.png" width="360" alt="Ansage" /> | <img src="docs/screenshots/de/04_play_result.png" width="360" alt="Ergebnis" /> |
 

@@ -3,7 +3,7 @@
 # ★ Le Tarot
 
 **Carnet de scores hors-ligne pour le Tarot français (3 à 6+ joueurs)**<br>
-<sub>Officiel FFT · Simplifié façon Belote · Ultra-simplifié Gain/Perte · Scanner de cartes sur l’appareil</sub>
+<sub>Officiel FFT · Simplifié façon Belote · Ultra-simplifié Gain/Perte · Curseur 91 pts & Pavé rapide +0,5 à +5</sub>
 
 <br>
 
@@ -41,7 +41,7 @@ Une vraie soirée Tarot autour d’une table n’est jamais rigide :
 **Le Tarot a été conçu pour la vraie table de jeu :**
 - 📶 **100 % Hors-ligne (PWA)** : zéro dépendance, polices embarquées, Service Worker à empreinte de contenu.
 - 🔄 **Changement de méthode en direct** : basculez entre **Officiel FFT**, **Façon Belote** et **Ultra-simplifié** à tout moment en cours de partie — toutes les donnes sont recalculées instantanément à partir des données brutes.
-- 🃏 **Compteur de cartes 91 pts & Double vérification** : pointez bouts (`21`, `1`, `★`), figures (`R/D/C/V`) et petites cartes pour un calcul exact 100 % hors-ligne, avec **double vérification des 2 tas** (`78 cartes / 91 points / 3 bouts`) et zéro dépendance externe.
+- 🎚️ **Curseur 91 pts en direct & Pavé de comptage par paires** : saisissez le score au clavier, faites glisser le curseur `0–91` pour voir instantanément les points **Attaque / Défense** et l’écart au seuil, ou comptez vos cartes deux par deux avec les touches **`+0,5 / +1 / +2 / +3 / +4 / +5`** (+ Annuler et **Petit au bout `+10`** séparé).
 - 🔗 **Partage sans serveur** : toute la partie compressée dans un seul lien (`#g=…`).
 
 ---
@@ -55,10 +55,10 @@ Une vraie soirée Tarot autour d’une table n’est jamais rigide :
 | <img src="docs/screenshots/fr/01_setup_players.png" width="360" alt="Configuration — Joueurs" /> | <img src="docs/screenshots/fr/02_setup_scoring.png" width="360" alt="Configuration — Méthodes" /> |
 | *3 à 10 joueurs, habitués mémorisés, autocomplétion, réordonnancement.* | *3 méthodes expliquées clairement, exemples chiffrés en direct et paramètres réglables.* |
 
-| 3️⃣ Donne — Phase 1 : Contrat | 4️⃣ Donne — Phase 2 : Résultat & Scanner |
+| 3️⃣ Donne — Phase 1 : Contrat | 4️⃣ Donne — Phase 2 : Résultat, Curseur & Pavé |
 |:---:|:---:|
 | <img src="docs/screenshots/fr/03_play_contract.png" width="360" alt="Phase Contrat" /> | <img src="docs/screenshots/fr/04_play_result.png" width="360" alt="Phase Résultat" /> |
-| *Preneur dans l’ordre de parole, Prise → Garde Contre, rappel du Roi appelé, Passe générale.* | *Partenaire/Seul, Bouts, saisie Attaque ou Défense sur 91, bouton Scanner, Primes.* |
+| *Preneur dans l’ordre de parole, Prise → Garde Contre, rappel du Roi appelé, Passe générale.* | *Partenaire/Seul, Bouts, curseur 91 pts Attaque/Défense en direct, pavé +0,5…+5 et Petit au bout (+10).* |
 
 | 5️⃣ Frise et liste des donnes | 6️⃣ Classement & sélecteur en direct |
 |:---:|:---:|
@@ -89,12 +89,12 @@ npm run study
 
 ---
 
-## 🃏 Compteur de cartes 91 pts & Double vérification
+## 🎚️ Curseur 91 pts en direct & Pavé rapide par paires
 
-Ouvrez **Compter les cartes** en phase Résultat :
-1. **Compteur interactif instantané (100 % hors-ligne et fiable)** : pointez les bouts (`21`, `1 Petit`, `★ Excuse`), figures (`R`, `D`, `C`, `V`) et petites cartes (`+1/+5/+10`) pour un calcul immédiat et exact sur 91 points avec contrôle des multiples de plis.
-2. **Double vérification des 2 tas (`78 / 91 / 3`)** : activez la **double vérification** (ou touchez le second tas) pour contrôler l’égalité exacte `78 cartes / 91 points / 3 bouts / 4 honneurs par rang` entre Attaque et Défense.
-3. **Zéro GPU / Zéro requête externe** : 100 % léger, instantané et sûr sur tous les téléphones et tablettes sans aucun téléchargement.
+En phase Résultat, saisissez les points à votre rythme :
+1. **Curseur `0–91` + saisie numérique en direct** : glissez le curseur à droite du champ numérique pour voir instantanément le partage **Attaque / Défense** (`Attaque + Défense = 91`) et l’écart au seuil (`56 / 51 / 41 / 36`). Touchez l’un des deux camps pour compter le plus petit tas.
+2. **Pavé tactile par paires (`+0,5` à `+5`)** : comptez vos cartes deux par deux depuis `0` (`+0,5` petite, `+1` 2 petites, `+2` Valet+1, `+3` Cavalier+1, `+4` Dame+1, `+5` Roi/Bout+1), avec fil d’historique, **Annuler** et remise à **0**.
+3. **Prime `+10` *Petit au bout* bien séparée** : située dans la section Primes (`× contrat`) car elle ne compte jamais dans les 91 points nécessaires pour réussir le contrat.
 
 ---
 

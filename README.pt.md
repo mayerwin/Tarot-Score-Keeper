@@ -3,7 +3,7 @@
 # ★ Le Tarot
 
 **Marcador de pontos offline-first para Tarot francês (3–6+ jogadores)**<br>
-<sub>Oficial FFT · Simplificado estilo Belote · Ultra-simplificado Vitória/Derrota · Leitor de cartas no dispositivo</sub>
+<sub>Oficial FFT · Simplificado estilo Belote · Ultra-simplificado Vitória/Derrota · Cursor 91 pts e Teclado rápido</sub>
 
 <br>
 
@@ -33,7 +33,7 @@
 
 - 📶 **100 % Offline-First (PWA)**: Zero dependências em execução, tipos de letra locais e Service Worker com hash de conteúdo.
 - 🔄 **Troca de método em direto**: Alterne a qualquer momento entre **Oficial FFT**, **Estilo Belote** e **Ultra-simplificado** — todas as jogadas são recalculadas de imediato a partir dos dados base.
-- 📷 **Leitor de cartas IA no dispositivo**: Espalhe um monte na mesa, tire uma foto, validação imediata de nitidez/luz/reflexos, resumo editável e **modo de verificação de dois montes** (78 cartas / 91 pontos / 3 bouts — sem enviar nada para servidores).
+- 🎚️ **Cursor de 91 pts em direto e teclado rápido por pares**: Introduz o número, desliza entre `0` e `91` vendo Ataque e Defesa no momento, ou conta duas a duas com **`+0,5 / +1 / +2 / +3 / +4 / +5`** (+ Desfazer e prémio `+10` *Petit au bout* em separado).
 - 👑 **3–10 jogadores**: 3, 4, 5 jogadores (*Chamada ao Rei* + a solo) e 6+ com *morto* rotativo.
 - 🔗 **Partilha sem servidor**: Todo o jogo comprimido numa única ligação (`#g=…`).
 
@@ -47,7 +47,7 @@
 |:---:|:---:|
 | <img src="docs/screenshots/pt/01_setup_players.png" width="360" alt="Jogadores" /> | <img src="docs/screenshots/pt/02_setup_scoring.png" width="360" alt="Métodos" /> |
 
-| 3️⃣ Fase 1: Contrato | 4️⃣ Fase 2: Resultado e Leitor |
+| 3️⃣ Fase 1: Contrato | 4️⃣ Fase 2: Resultado, Cursor e Teclado |
 |:---:|:---:|
 | <img src="docs/screenshots/pt/03_play_contract.png" width="360" alt="Contrato" /> | <img src="docs/screenshots/pt/04_play_result.png" width="360" alt="Resultado" /> |
 

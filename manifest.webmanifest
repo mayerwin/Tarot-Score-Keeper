@@ -1,7 +1,7 @@
 {
   "name": "Le Tarot — French Tarot score keeper",
   "short_name": "Le Tarot",
-  "description": "Offline-first score keeper for French Tarot with Official FFT, Belote-style, and Ultra-Simplified scoring, on-device card scanner, and shareable game links.",
+  "description": "Offline-first score keeper for French Tarot with Official FFT, Belote-style, and Ultra-Simplified scoring, live 91-point slider & pair tap counter, and shareable game links.",
   "id": "./",
   "start_url": "./",
   "scope": "./",

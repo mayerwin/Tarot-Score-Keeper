@@ -120,72 +120,68 @@ test('reopening a completed deal updates its score cleanly', async ({ page }) =>
   await expect(page.locator('.board__score').first()).toHaveText('105');
 });
 
-test('Card Scanner interactive recap and two-pile 78-card / 91-point cross-verification apply directly to the deal', async ({ page }) => {
+test('Live 91-pt Attack/Defense slider, quick +0.5..+5 tap pad, Undo/Reset, and separate +10 Petit au bout work seamlessly', async ({ page }) => {
   await seedGame(page, { players: FOUR, targetDeals: 2 });
 
-  // Advance to Result phase
+  // Advance to Result phase (Ana takes Garde at 4p)
   await page.locator('.takerrow__pick', { hasText: 'Ana' }).click();
   await page.locator('[data-fk="bid:garde"]').click();
   await page.locator('[data-fk="lockcontract"]').click();
 
-  // Open Card Scanner modal
-  await page.locator('[data-fk="openscanner"]').click();
-  const sheet = page.locator('.sheet__panel');
-  await expect(sheet).toBeVisible();
+  // Pick 2 oudlers (Attack needs 41, Defense needs 50.5)
+  await page.locator('[data-fk="oudler:2"]').click();
 
-  // Enable Two-pile verification mode
-  await sheet.locator('.check', { hasText: 'Two-pile verification' }).click();
+  // 1. Tap pairs from 0 using +5, +4, +3, +2, +1, +0.5 (= 15.5) + Undo (+0.5 removed -> 15)
+  await page.locator('[data-fk="tap:5"]').click();
+  await page.locator('[data-fk="tap:4"]').click();
+  await page.locator('[data-fk="tap:3"]').click();
+  await page.locator('[data-fk="tap:2"]').click();
+  await page.locator('[data-fk="tap:1"]').click();
+  await page.locator('[data-fk="tap:0.5"]').click();
+  await expect(page.locator('[data-fk="ptsinput"]')).toHaveValue('15.5');
+  await expect(page.locator('[data-fk="ptside:attack"]')).toContainText('15.5');
+  await expect(page.locator('[data-fk="ptside:defense"]')).toContainText('75.5');
 
-  // Interactive tap counter is immediately open — build Attack pile:
-  // 2 oudlers (21 + 1 Petit), 2 Kings, 2 Queens, 2 Knights, 2 Jacks, 30 low cards = 40 cards, 48.0 pts
-  await sheet.locator('button', { hasText: '21 (4.5)' }).click();
-  await sheet.locator('button', { hasText: '1 Petit (4.5)' }).click();
-  for (const rank of ['Kings (R)', 'Queens (D)', 'Knights (C)', 'Jacks (V)']) {
-    const plus = sheet.locator(`button[aria-label="${rank} +"]`);
-    await plus.click();
-    await plus.click();
-  }
-  const addTen = sheet.locator('.quicknudge button', { hasText: '+10' });
-  await addTen.click();
-  await addTen.click();
-  await addTen.click();
+  // Undo last +0.5 -> back to 15 (Defense = 76)
+  await page.locator('[data-fk="tapundo"]').click();
+  await expect(page.locator('[data-fk="ptsinput"]')).toHaveValue('15');
+  await expect(page.locator('[data-fk="ptside:defense"]')).toContainText('76');
 
-  await expect(sheet.locator('.scanrecap__pts')).toContainText('48');
+  // Clear -> empty
+  await page.locator('[data-fk="tapclear"]').click();
+  await expect(page.locator('[data-fk="ptsinput"]')).toHaveValue('');
 
-  // Dual mode requires both piles before Apply enables -> click "Also count Defense pile to verify"
-  await expect(sheet.locator('.btnrow--spaced .btn--primary')).toBeDisabled();
-  await sheet.locator('button', { hasText: 'Also count' }).click();
+  // 2. Slide live on the 91-point range slider to 40 (Down by 1 under target 41!)
+  const slider = page.locator('[data-fk="ptsslider"]');
+  await slider.evaluate((el) => {
+    el.value = '40';
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await expect(page.locator('[data-fk="ptsinput"]')).toHaveValue('40');
+  await expect(page.locator('[data-fk="ptside:attack"]')).toContainText('40');
+  await expect(page.locator('[data-fk="ptside:defense"]')).toContainText('51');
+  await expect(page.locator('#main')).toContainText('Down by −1');
 
-  // Count Defense pile with an intentional mismatch first (missing 1 low card -> 77 cards, 90.5 pts)
-  await sheet.locator('button', { hasText: 'Excuse (4.5)' }).click();
-  for (const rank of ['Kings (R)', 'Queens (D)', 'Knights (C)', 'Jacks (V)']) {
-    const plus = sheet.locator(`button[aria-label="${rank} +"]`);
-    await plus.click();
-    await plus.click();
-  }
-  await addTen.click();
-  await addTen.click();
-  await sheet.locator('.quicknudge button', { hasText: /^\+5$/ }).click();
-  const addOne = sheet.locator('.quicknudge button', { hasText: /^\+1$/ });
-  await addOne.click();
-  await addOne.click();
-  await addOne.click(); // 28 low -> 37 cards -> total 77
+  // 3. Separate +10 Petit au bout by Attack does NOT rescue the lost contract!
+  // Base loss = -(25 + 1) * 2 = -52; Petit au bout Attack adds +10*2 = +20 -> unit = -32 -> Ana -96
+  await page.locator('[data-fk="petit:attack"]').click();
+  await expect(page.locator('#main')).toContainText('Down by −1');
+  await expect(page.locator('#main')).toContainText('-96');
 
-  // Cross-check detects the mismatch right away!
-  await expect(sheet).toContainText('Count mismatch');
-  await expect(sheet).toContainText('77');
+  // 4. Switch to Defense pile and slide Defense to 43 -> Attack becomes 48 (+7 over 41 -> made!)
+  // Unit = +(25 + 7)*2 + 20 = +84 -> Ana +252
+  await page.locator('[data-fk="ptside:defense"]').click();
+  await page.locator('[data-fk="ptsslider"]').evaluate((el) => {
+    el.value = '43';
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await expect(page.locator('[data-fk="ptside:attack"]')).toContainText('48');
+  await expect(page.locator('[data-fk="ptside:defense"]')).toContainText('43');
+  await expect(page.locator('#main')).toContainText('+252');
 
-  // Fix the missing low card (+1 -> 29 low -> 38 cards -> 40 + 38 = 78 cards, 48 + 43 = 91 pts!)
-  await addOne.click();
-  await expect(sheet).toContainText('Verified — 78 cards, 91 points, 3 oudlers');
-
-  // Apply to deal!
-  const applyBtn = sheet.locator('.btnrow--spaced .btn--primary');
-  await expect(applyBtn).toBeEnabled();
-  await applyBtn.click();
-
-  // Modal closes and Result phase has 2 oudlers & 48 points populated!
-  await expect(page.locator('.sheet__panel')).toHaveCount(0);
-  await expect(page.locator('[data-fk="oudler:2"]')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('[data-fk="ptsinput"]')).toHaveValue('48');
+  await page.locator('[data-fk="recorddeal"]').click();
+  await tab(page, 'Standings').click();
+  await expect(page.locator('.board__score').first()).toHaveText('252');
 });
