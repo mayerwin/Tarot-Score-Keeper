@@ -201,8 +201,6 @@ export default {
   'play.result.side.attack': 'Bazas del Ataque',
   'play.result.side.defense': 'Bazas de la Defensa',
   'play.result.setTarget': 'Meta ({n})',
-  'play.result.split': 'Ataque {att} · Defensa {def} (total 91)',
-  'play.result.total91': 'Cuenta el montón más pequeño — el otro es 91 menos tu total.',
   'play.result.sliderLabel': 'Control deslizante {side} (0 – 91)',
   'play.result.madeBy': 'Cumplido por +{diff} ({pts} / {target})',
   'play.result.downBy': 'Fallado por −{diff} ({pts} / {target})',

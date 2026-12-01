@@ -201,8 +201,6 @@ export default {
   'play.result.side.attack': 'Angriffsstapel',
   'play.result.side.defense': 'Verteidigungsstapel',
   'play.result.setTarget': 'Ziel ({n})',
-  'play.result.split': 'Angriff {att} · Verteidigung {def} (Summe 91)',
-  'play.result.total91': 'Zähle den kleineren Stapel — der andere ist 91 minus dein Ergebnis.',
   'play.result.sliderLabel': 'Regler {side} (0 – 91)',
   'play.result.madeBy': 'Erfüllt mit +{diff} ({pts} / {target})',
   'play.result.downBy': 'Verloren um −{diff} ({pts} / {target})',

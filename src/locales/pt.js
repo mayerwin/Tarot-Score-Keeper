@@ -201,8 +201,6 @@ export default {
   'play.result.side.attack': 'Vazas do Ataque',
   'play.result.side.defense': 'Vazas da Defesa',
   'play.result.setTarget': 'Meta ({n})',
-  'play.result.split': 'Ataque {att} · Defesa {def} (total 91)',
-  'play.result.total91': 'Conta o monte mais pequeno — o outro é 91 menos o teu total.',
   'play.result.sliderLabel': 'Cursor {side} (0 – 91)',
   'play.result.madeBy': 'Feito por +{diff} ({pts} / {target})',
   'play.result.downBy': 'Caiu por −{diff} ({pts} / {target})',

@@ -416,13 +416,9 @@ button {
 }
 
 /* Room for the fixed tab bar plus a small breath of air below the last panel
-   or action dock; shrinks automatically on screens without the tab bar. */
+   or action dock. */
 main {
   padding-bottom: calc(5.25rem + env(safe-area-inset-bottom));
-}
-
-body:has(.tabbar[hidden]) main {
-  padding-bottom: calc(var(--s6) + env(safe-area-inset-bottom));
 }
 
 .view {
@@ -1844,6 +1840,10 @@ button.phase.is-complete:hover {
   width: max-content;
 }
 
+.sheetgrid__inner.is-fit {
+  width: 100%;
+}
+
 .sheetgrid__head,
 .sheetgrid__row {
   display: grid;
@@ -2642,7 +2642,7 @@ button.phase.is-complete:hover {
   transform: translate(-50%, 1rem);
   max-width: min(30rem, calc(100vw - 2rem));
   padding: var(--s3) var(--s5);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-lg);
   background: var(--ink);
   color: var(--paper);
   font-size: var(--t-small);
@@ -3466,12 +3466,12 @@ button.phase.is-complete:hover {
   font-variant-numeric: tabular-nums;
 }
 
-/* ---- Deal timeline (capped bar widths so 1–4 deals never stretch weirdly!) ---- */
+/* ---- Deal timeline (compact bars for 1–8 deals, 100% fit with zero clip for 15–50+) ---- */
 
 .timeline {
-  grid-auto-columns: minmax(0, 2.35rem);
-  justify-content: start;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 0.25rem;
+  padding: var(--s4) max(var(--s4), calc(100% - var(--s4) - var(--n, 12) * 2.5rem)) var(--s3) var(--s4);
 }
 
 .timeline::after {
@@ -3485,14 +3485,26 @@ button.phase.is-complete:hover {
   pointer-events: none;
 }
 
+.timeline.stairs--dense {
+  gap: 0.125rem;
+}
+
+.timeline.stairs--dense .stairs__bar {
+  border-width: 1px;
+}
+
 .timeline.stairs--dense::after {
   bottom: var(--s3);
 }
 
 .timeline.stairs--mini {
-  grid-auto-columns: minmax(0, 1.85rem);
-  gap: 0.25rem;
-  padding: var(--s2) var(--s4) var(--s3);
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 0.2rem;
+  padding: var(--s2) max(var(--s4), calc(100% - var(--s4) - var(--n, 12) * 2rem)) var(--s3) var(--s4);
+}
+
+.timeline.stairs--mini.stairs--dense {
+  gap: 0.125rem;
 }
 
 .timeline.stairs--mini::after {

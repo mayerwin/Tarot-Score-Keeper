@@ -202,8 +202,6 @@ export default {
   'play.result.side.defense': 'Plis de la Défense',
   'play.result.setTarget': 'Seuil ({n})',
   'play.result.sliderLabel': 'Curseur {side} (0 – 91)',
-  'play.result.split': 'Attaque {att} · Défense {def} (total 91)',
-  'play.result.total91': 'Compte le plus petit tas — l’autre vaut 91 moins ton total.',
   'play.result.madeBy': 'Fait de +{diff} ({pts} / {target})',
   'play.result.downBy': 'Chute de −{diff} ({pts} / {target})',
   'play.result.halfPoint': '½ pt au vainqueur',

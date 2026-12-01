@@ -201,8 +201,6 @@ export default {
   'play.result.side.attack': 'Prese dell’Attacco',
   'play.result.side.defense': 'Prese della Difesa',
   'play.result.setTarget': 'Soglia ({n})',
-  'play.result.split': 'Attacco {att} · Difesa {def} (totale 91)',
-  'play.result.total91': 'Conta il mazzetto più piccolo — l’altro è 91 meno il tuo totale.',
   'play.result.sliderLabel': 'Cursore {side} (0 – 91)',
   'play.result.madeBy': 'Fatta di +{diff} ({pts} / {target})',
   'play.result.downBy': 'Caduta di −{diff} ({pts} / {target})',

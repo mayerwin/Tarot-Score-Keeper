@@ -184,4 +184,10 @@ test('Live 91-pt Attack/Defense slider, quick +0.5..+5 tap pad, Undo/Reset, and 
   await page.locator('[data-fk="recorddeal"]').click();
   await tab(page, 'Standings').click();
   await expect(page.locator('.board__score').first()).toHaveText('252');
+
+  // Verify Finish / Reopen game toggle shows matching (non-inverted) toast messages
+  await page.locator('button', { hasText: 'Mark game finished' }).click();
+  await expect(page.locator('.toast')).toContainText('Marked as finished');
+  await page.locator('button', { hasText: 'Reopen the game' }).click();
+  await expect(page.locator('.toast')).toContainText('Reopened');
 });

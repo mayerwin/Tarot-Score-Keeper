@@ -221,6 +221,7 @@ export function dealTimeline(game, currentIndex, { mini = false } = {}) {
 
   const strip = el('div', {
     class: ['stairs', 'timeline', mini ? 'stairs--mini' : null, deals.length > 20 ? 'stairs--dense' : null],
+    style: { '--n': String(Math.max(1, deals.length)) },
     role: 'img',
     'aria-label': `${t('deals.title')}${t('common.joiner')}${t('deals.summary', {
       n: doneCount,

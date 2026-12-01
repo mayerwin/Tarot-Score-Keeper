@@ -60,7 +60,7 @@ export function applyTheme() {
     meta.setAttribute('name', 'theme-color');
     document.head.appendChild(meta);
   }
-  meta.setAttribute('content', dark ? '#10160f' : '#f4eddf');
+  meta.setAttribute('content', dark ? '#0f150f' : '#f3ecdd');
 }
 
 function persistSettings() {

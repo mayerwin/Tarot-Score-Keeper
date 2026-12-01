@@ -190,9 +190,10 @@ function historyPanel(game) {
   if (done.length === 0) return emptyState(t('board.history.empty'));
 
   const players = game.players;
+  const compact = players.length <= 5;
   const grid = el('div', {
-    class: 'sheetgrid__inner',
-    style: { '--sheet-cols': `3.6rem repeat(${players.length}, minmax(3.5rem, 1fr))` },
+    class: ['sheetgrid__inner', compact ? 'is-fit' : null],
+    style: { '--sheet-cols': `3.25rem repeat(${players.length}, minmax(${compact ? '0' : '3.35rem'}, 1fr))` },
   });
 
   const head = el('div', { class: 'sheetgrid__head' }, el('span', { class: 'sheetgrid__corner', text: t('common.deal') }));
@@ -426,8 +427,9 @@ export function renderBoard() {
         class: ['btn', 'btn--ghost', 'btn--block', 'footaction', game.finished ? null : 'btn--danger'],
         text: game.finished ? t('board.reopen') : t('board.finish'),
         onClick: () => {
-          store.setFinished(!game.finished);
-          toast(game.finished ? t('board.reopened') : t('board.finished'));
+          const next = !game.finished;
+          store.setFinished(next);
+          toast(next ? t('board.finished') : t('board.reopened'));
         },
       })
   );

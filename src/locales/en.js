@@ -208,8 +208,6 @@ export default {
   'play.result.side.defense': 'Defense’s pile',
   'play.result.setTarget': 'Target ({n})',
   'play.result.sliderLabel': '{side} slider (0–91)',
-  'play.result.split': 'Attack {att} · Defense {def} (total 91)',
-  'play.result.total91': 'Count whichever pile is smaller — the other is 91 minus your total.',
   'play.result.madeBy': 'Made by +{diff} ({pts} vs {target})',
   'play.result.downBy': 'Down by −{diff} ({pts} vs {target})',
   'play.result.halfPoint': '½ pt to winner',
