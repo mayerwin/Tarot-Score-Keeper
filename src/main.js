@@ -319,6 +319,27 @@ function registerServiceWorker() {
               window.location.reload();
             }, 600);
           };
+          // Never tear down #main while the user is actively typing in an input!
+          const activeTag = document.activeElement && document.activeElement.tagName;
+          if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') {
+            const viewEl = mainEl && mainEl.querySelector('.view');
+            if (viewEl && !viewEl.querySelector('.updatebar')) {
+              viewEl.prepend(
+                el(
+                  'div',
+                  { class: 'updatebar', role: 'status' },
+                  icon('refresh'),
+                  el('span', { text: t('settings.update.available') }),
+                  el('button', {
+                    type: 'button',
+                    text: t('settings.update.reload'),
+                    onClick: () => store.state.offline.applyUpdate(),
+                  })
+                )
+              );
+            }
+            return;
+          }
           render();
         };
 

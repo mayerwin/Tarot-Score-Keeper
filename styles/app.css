@@ -3574,10 +3574,50 @@ button.phase.is-complete:hover {
   color: var(--ink-3);
 }
 
-.plan__outcome {
-  font-weight: 700;
+.plan__meta--stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1rem;
+  padding-block: 0.25rem;
+}
+
+.plan__sub {
+  font-size: var(--t-micro);
+  font-weight: 600;
+  color: var(--ink-3);
   font-variant-numeric: tabular-nums;
-  font-size: var(--t-small);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.plan__outcome {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--t-body);
+  white-space: nowrap;
+}
+
+.ptsinput__field[aria-invalid='true'] {
+  border-color: var(--bad);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--bad) 22%, transparent);
+}
+
+[data-section^='contract-'] {
+  scroll-margin-top: 4.5rem;
+  scroll-margin-bottom: 6.5rem;
+}
+
+[data-section^='contract-'] {
+  scroll-margin-top: 4.75rem;
+  scroll-margin-bottom: 6.5rem;
+}
+
+.sheetgrid__row.is-editing {
+  background: var(--brass-wash);
 }
 
 /* ---- Live Attack / Defense Split + Numeric Input + Range Slider + Tap Pad ---- */
@@ -3866,4 +3906,13 @@ button.phase.is-complete:hover {
 .pill--warn {
   background: var(--warn-soft);
   color: var(--warn);
+}
+
+[data-section^='contract-'] {
+  scroll-margin-top: 4.5rem;
+  scroll-margin-bottom: 6.5rem;
+}
+
+.sheetgrid__row.is-editing {
+  background: var(--brass-wash);
 }

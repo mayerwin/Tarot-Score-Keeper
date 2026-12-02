@@ -168,6 +168,21 @@ function contractStatus(game, deal) {
   );
 }
 
+function scrollContractNext(selector) {
+  requestAnimationFrame(() => {
+    const target = document.querySelector(selector);
+    if (!target) return;
+    const rect = target.getBoundingClientRect();
+    const topbar = document.querySelector('.topbar');
+    const tabbar = document.querySelector('.tabbar');
+    const safeTop = (topbar ? topbar.getBoundingClientRect().bottom : 0) + 12;
+    const safeBottom = (tabbar ? tabbar.getBoundingClientRect().top : window.innerHeight) - 12;
+    if (rect.top >= safeTop && rect.bottom <= safeBottom) return;
+    const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    target.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'center' });
+  });
+}
+
 function renderContractPhase(game, deal, dealIndex, running) {
   const order = M.bidOrder(game, deal);
   const needsPartner = M.dealHasPartnerRole(game, deal);
@@ -176,7 +191,7 @@ function renderContractPhase(game, deal, dealIndex, running) {
   fragNodes.push(contractStatus(game, deal));
 
   /* ---- Taker selection (players in bidding order as one ledger) ---- */
-  const list = el('section', { class: 'panel ledger' });
+  const list = el('section', { class: 'panel ledger', dataset: { section: 'contract-taker' } });
   list.appendChild(
     el('div', { class: 'colhead colhead--tarot' }, el('span', { text: '#' }), el('span', { text: t('play.contract.whoTakes') }), el('span', { text: t('common.total') }), el('span'))
   );
@@ -241,7 +256,17 @@ function renderContractPhase(game, deal, dealIndex, running) {
             'aria-pressed': String(isTaker),
             'aria-label': t('a11y.selectTaker', { name: player.name }),
             dataset: { fk: `taker:${playerId}` },
-            onClick: () => store.setTaker(playerId),
+            onClick: () => {
+              const selecting = deal.takerId !== playerId;
+              store.setTaker(playerId);
+              if (!selecting) return;
+              if (!deal.bid) scrollContractNext('[data-section="contract-bid"]');
+              else if (needsPartner && game.cfg.showCalledKing && !deal.calledKing) {
+                scrollContractNext('[data-section="contract-king"]');
+              } else {
+                scrollContractNext('[data-section="contract-dock"]');
+              }
+            },
           },
           pip(player.color, seat),
           el('span', { class: 'takerrow__who' }, el('span', { class: 'entry__name', text: player.name }), marks),
@@ -276,7 +301,18 @@ function renderContractPhase(game, deal, dealIndex, running) {
           class: ['bidchip', selected ? 'is-selected' : null],
           'aria-pressed': String(selected),
           dataset: { fk: `bid:${bid}` },
-          onClick: () => store.setBid(bid),
+          onClick: () => {
+            const selecting = deal.bid !== bid;
+            store.setBid(bid);
+            if (!selecting) return;
+            if (needsPartner && game.cfg.showCalledKing && !deal.calledKing) {
+              scrollContractNext('[data-section="contract-king"]');
+            } else if (deal.takerId) {
+              scrollContractNext('[data-section="contract-dock"]');
+            } else {
+              scrollContractNext('[data-section="contract-taker"]');
+            }
+          },
         },
         el('strong', { text: t(`bid.${bid}`) }),
         el('span', {
@@ -289,7 +325,11 @@ function renderContractPhase(game, deal, dealIndex, running) {
       )
     );
   }
-  fragNodes.push(panel(el('div', { class: 'panel__pad' }, el('div', { class: 'picker__label', text: t('play.contract.bidTitle') }), bidGrid)));
+  const bidPanel = panel(
+    el('div', { class: 'panel__pad' }, el('div', { class: 'picker__label', text: t('play.contract.bidTitle') }), bidGrid)
+  );
+  bidPanel.dataset.section = 'contract-bid';
+  fragNodes.push(bidPanel);
 
   /* ---- Optional Called King reminder (5+ active players, when enabled in options) ---- */
   if (needsPartner && game.cfg.showCalledKing) {
@@ -304,7 +344,14 @@ function renderContractPhase(game, deal, dealIndex, running) {
             class: isRed ? 'suit--red' : null,
             'aria-pressed': String(deal.calledKing === suit),
             dataset: { fk: `king:${suit}` },
-            onClick: () => store.setCalledKing(suit),
+            onClick: () => {
+              const selecting = deal.calledKing !== suit;
+              store.setCalledKing(suit);
+              if (!selecting) return;
+              if (deal.takerId && deal.bid) scrollContractNext('[data-section="contract-dock"]');
+              else if (!deal.bid) scrollContractNext('[data-section="contract-bid"]');
+              else scrollContractNext('[data-section="contract-taker"]');
+            },
           },
           el('span', { class: 'suitglyph', text: SUIT_GLYPH[suit] }),
           el('span', { text: t(`suit.${suit}`) })
@@ -318,23 +365,30 @@ function renderContractPhase(game, deal, dealIndex, running) {
           type: 'button',
           'aria-pressed': String(deal.calledKing === 'self'),
           dataset: { fk: 'king:self' },
-          onClick: () => store.setCalledKing('self'),
+          onClick: () => {
+            const selecting = deal.calledKing !== 'self';
+            store.setCalledKing('self');
+            if (!selecting) return;
+            if (deal.takerId && deal.bid) scrollContractNext('[data-section="contract-dock"]');
+            else if (!deal.bid) scrollContractNext('[data-section="contract-bid"]');
+            else scrollContractNext('[data-section="contract-taker"]');
+          },
         },
         el('span', { text: t('play.alone') })
       )
     );
 
-    fragNodes.push(
-      panel(
-        el(
-          'div',
-          { class: 'panel__pad' },
-          el('div', { class: 'picker__label', text: t('play.contract.kingTitle') }),
-          kingRow,
-          el('p', { class: 'hint spaced--sm', text: t('play.contract.kingHint') })
-        )
+    const kingPanel = panel(
+      el(
+        'div',
+        { class: 'panel__pad' },
+        el('div', { class: 'picker__label', text: t('play.contract.kingTitle') }),
+        kingRow,
+        el('p', { class: 'hint spaced--sm', text: t('play.contract.kingHint') })
       )
     );
+    kingPanel.dataset.section = 'contract-king';
+    fragNodes.push(kingPanel);
   }
 
   /* ---- Dock ---- */
@@ -342,7 +396,7 @@ function renderContractPhase(game, deal, dealIndex, running) {
   fragNodes.push(
     el(
       'div',
-      { class: 'dock' },
+      { class: 'dock', dataset: { section: 'contract-dock' } },
       el(
         'button',
         {
@@ -350,7 +404,11 @@ function renderContractPhase(game, deal, dealIndex, running) {
           class: 'btn btn--primary btn--block',
           disabled: !st.ok,
           dataset: { fk: 'lockcontract' },
-          onClick: () => store.lockContract(),
+          onClick: () => {
+            store.lockContract();
+            const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
+          },
         },
         el('span', { text: t('play.contract.lock') }),
         icon('arrowRight')
@@ -443,12 +501,17 @@ const TAP_STEPS = Object.freeze([
  */
 function parsePointsInput(raw) {
   const s = String(raw ?? '').trim().replace(/\s+/g, '');
-  if (s === '') return { empty: true, valid: true, value: null };
-  if (!/^(\d+([.,]\d*)?|[.,]\d+)$/.test(s)) return { empty: false, valid: false, value: null };
+  if (s === '') return { empty: true, valid: true, outOfRange: false, value: null };
+  if (!/^(\d+([.,]\d*)?|[.,]\d+)$/.test(s)) {
+    return { empty: false, valid: false, outOfRange: false, value: null };
+  }
   const normalized = s.replace(',', '.');
   const num = Number(normalized.endsWith('.') ? normalized.slice(0, -1) : normalized);
-  if (!Number.isFinite(num)) return { empty: false, valid: false, value: null };
-  return { empty: false, valid: true, value: M.roundHalf(num) };
+  if (!Number.isFinite(num)) return { empty: false, valid: false, outOfRange: false, value: null };
+  if (num < 0 || num > M.TOTAL_CARD_POINTS) {
+    return { empty: false, valid: false, outOfRange: true, value: null };
+  }
+  return { empty: false, valid: true, outOfRange: false, value: M.roundHalf(num) };
 }
 
 function pointsEntryCard(game, deal, onLiveUpdate = () => {}) {
@@ -591,6 +654,8 @@ function pointsEntryCard(game, deal, onLiveUpdate = () => {}) {
   let tapUndoBtn = null;
   let tapClearBtn = null;
   let trailEl = null;
+  let selectOnNextClick = false;
+  let freshFocusValue = null;
 
   const clearTapHistoryUI = () => {
     tapStack = { dealId: deal.id, side, steps: [] };
@@ -606,10 +671,44 @@ function pointsEntryCard(game, deal, onLiveUpdate = () => {}) {
     const visualSlider = clean !== null ? clean : sideTarget !== null ? sideTarget : 45.5;
     slider.value = String(visualSlider);
     slider.style.setProperty('--pct', `${((100 * visualSlider) / M.TOTAL_CARD_POINTS).toFixed(2)}%`);
-    if (syncInput) numInput.value = clean !== null ? formatNumber(clean) : '';
+    if (syncInput) {
+      numInput.removeAttribute('aria-invalid');
+      numInput.value = clean !== null ? formatNumber(clean) : '';
+    }
     syncSplitVisual(attVal);
     if (tapClearBtn) tapClearBtn.disabled = clean === null;
     onLiveUpdate();
+  };
+
+  // Touch-scroll guard: on phones, starting a vertical page scroll with a thumb
+  // over the wide range track must never accidentally jump the slider and
+  // replace the user's typed points!
+  let touchGuard = null;
+
+  const restoreSliderVisual = (sideVal) => {
+    const visual = sideVal !== null ? sideVal : sideTarget !== null ? sideTarget : 45.5;
+    slider.value = String(visual);
+    slider.style.setProperty('--pct', `${((100 * visual) / M.TOTAL_CARD_POINTS).toFixed(2)}%`);
+  };
+
+  const applySliderReading = (rawVal) => {
+    const v = M.roundHalf(Number(rawVal));
+    if (v === null) return;
+    if (touchGuard) {
+      if (touchGuard.locked === 'scroll') {
+        restoreSliderVisual(touchGuard.prevSide);
+        return;
+      }
+      if (touchGuard.locked === 'pending') {
+        // Hold off applying until touchmove confirms horizontal drag or touchend confirms a clean tap.
+        touchGuard.pendingVal = v;
+        restoreSliderVisual(touchGuard.prevSide);
+        return;
+      }
+    }
+    freshFocusValue = null;
+    clearTapHistoryUI();
+    applySilentSideValue(v, { syncInput: true });
   };
 
   const slider = el('input', {
@@ -622,22 +721,84 @@ function pointsEntryCard(game, deal, onLiveUpdate = () => {}) {
     style: { '--pct': `${sliderPct.toFixed(2)}%` },
     'aria-label': t('play.result.sliderLabel', { side: t(`play.result.side.${side}`) }),
     dataset: { fk: 'ptsslider' },
-    onInput: (event) => {
-      // Update DOM & persist silently during drag so touchscreens never drop pointer capture!
-      const v = M.roundHalf(Number(event.target.value));
-      if (v === null) return;
-      clearTapHistoryUI();
-      applySilentSideValue(v, { syncInput: true });
-    },
-    onChange: (event) => {
-      const v = M.roundHalf(Number(event.target.value));
-      if (v === null) return;
-      clearTapHistoryUI();
-      applySilentSideValue(v, { syncInput: true });
-    },
+    onInput: (event) => applySliderReading(event.target.value),
+    onChange: (event) => applySliderReading(event.target.value),
   });
 
-  let selectOnNextClick = false;
+  slider.addEventListener(
+    'touchstart',
+    (event) => {
+      if (event.touches.length !== 1) return;
+      const touch = event.touches[0];
+      const rect = slider.getBoundingClientRect();
+      const thumbX = rect.left + (Number(slider.value) / M.TOTAL_CARD_POINTS) * rect.width;
+      const nearThumb = Math.abs(touch.clientX - thumbX) <= 28;
+      touchGuard = {
+        startX: touch.clientX,
+        startY: touch.clientY,
+        prevSide: currentShownVal(),
+        pendingVal: null,
+        locked: nearThumb ? 'drag' : 'pending',
+      };
+    },
+    { passive: true }
+  );
+
+  slider.addEventListener(
+    'touchmove',
+    (event) => {
+      if (!touchGuard || event.touches.length !== 1) return;
+      const touch = event.touches[0];
+      const dx = Math.abs(touch.clientX - touchGuard.startX);
+      const dy = Math.abs(touch.clientY - touchGuard.startY);
+      if (touchGuard.locked === 'pending') {
+        if (dy > 8 && dy > dx) {
+          touchGuard.locked = 'scroll';
+          touchGuard.pendingVal = null;
+          restoreSliderVisual(touchGuard.prevSide);
+        } else if (dx > 8 && dx >= dy) {
+          touchGuard.locked = 'drag';
+          const v = touchGuard.pendingVal !== null ? touchGuard.pendingVal : M.roundHalf(Number(slider.value));
+          touchGuard.pendingVal = null;
+          if (v !== null) {
+            freshFocusValue = null;
+            clearTapHistoryUI();
+            applySilentSideValue(v, { syncInput: true });
+          }
+        }
+      }
+    },
+    { passive: true }
+  );
+
+  slider.addEventListener(
+    'touchend',
+    () => {
+      if (!touchGuard) return;
+      const guard = touchGuard;
+      touchGuard = null;
+      if (guard.locked === 'pending' && guard.pendingVal !== null) {
+        freshFocusValue = null;
+        clearTapHistoryUI();
+        applySilentSideValue(guard.pendingVal, { syncInput: true });
+      } else if (guard.locked === 'scroll') {
+        restoreSliderVisual(guard.prevSide);
+      }
+    },
+    { passive: true }
+  );
+
+  slider.addEventListener(
+    'touchcancel',
+    () => {
+      if (!touchGuard) return;
+      const prev = touchGuard.prevSide;
+      touchGuard = null;
+      restoreSliderVisual(prev);
+    },
+    { passive: true }
+  );
+
   const selectInputAll = (input) => {
     if (document.activeElement !== input || !input.value) return;
     try {
@@ -653,15 +814,24 @@ function pointsEntryCard(game, deal, onLiveUpdate = () => {}) {
     inputmode: 'decimal',
     autocomplete: 'off',
     autocorrect: 'off',
+    autocapitalize: 'off',
     spellcheck: 'false',
     enterkeyhint: 'done',
     value: shownVal === null ? '' : formatNumber(shownVal),
     placeholder: sideTarget !== null ? formatNumber(sideTarget) : '0–91',
     'aria-label': t(`play.result.side.${side}`),
     dataset: { fk: 'ptsinput' },
+    onPointerDown: (event) => {
+      // A second tap while already focused lets the user position the caret freely.
+      if (document.activeElement === event.target) {
+        selectOnNextClick = false;
+        freshFocusValue = null;
+      }
+    },
     onFocus: (event) => {
       const targetEl = event.target;
       const valueAtFocus = targetEl.value;
+      freshFocusValue = valueAtFocus || null;
       selectOnNextClick = Boolean(valueAtFocus);
       if (!selectOnNextClick) return;
       selectInputAll(targetEl);
@@ -679,8 +849,17 @@ function pointsEntryCard(game, deal, onLiveUpdate = () => {}) {
       selectOnNextClick = false;
       selectInputAll(event.target);
     },
+    onBeforeInput: () => {
+      selectOnNextClick = false;
+    },
+    onCompositionStart: () => {
+      selectOnNextClick = false;
+    },
     onKeyDown: (event) => {
       selectOnNextClick = false;
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'Home' || event.key === 'End') {
+        freshFocusValue = null;
+      }
       if (event.key === 'Enter') {
         event.preventDefault();
         event.target.blur();
@@ -688,19 +867,66 @@ function pointsEntryCard(game, deal, onLiveUpdate = () => {}) {
     },
     onInput: (event) => {
       selectOnNextClick = false;
+      // Guard against mobile virtual keyboards (e.g. Android Gboard) collapsing
+      // our focus select-all to a caret when the keyboard animates open: if the
+      // very first insertion after focus was spliced into the previous value
+      // instead of replacing it, replace cleanly with the newly typed digits.
+      if (freshFocusValue !== null) {
+        const prev = freshFocusValue;
+        freshFocusValue = null;
+        const curVal = event.target.value;
+        const isInsert = !event.inputType || event.inputType.startsWith('insert');
+        const rawData = typeof event.data === 'string' ? event.data : '';
+        const inserted =
+          rawData || (isInsert && curVal.startsWith(prev) && curVal.length > prev.length ? curVal.slice(prev.length) : '');
+        if (isInsert && inserted.length > 0 && curVal.length === prev.length + inserted.length) {
+          const pos = event.target.selectionStart;
+          const spliced =
+            curVal === prev + inserted ||
+            curVal === inserted + prev ||
+            (Number.isInteger(pos) &&
+              pos >= inserted.length &&
+              curVal.slice(pos - inserted.length, pos) === inserted &&
+              curVal.slice(0, pos - inserted.length) + curVal.slice(pos) === prev);
+          if (spliced) {
+            event.target.value = inserted;
+            try {
+              event.target.setSelectionRange(inserted.length, inserted.length);
+            } catch {
+              // Selection API unavailable
+            }
+          }
+        }
+      }
+
       clearTapHistoryUI();
       const parsed = parsePointsInput(event.target.value);
       if (parsed.empty) {
+        event.target.removeAttribute('aria-invalid');
         applySilentSideValue(null);
         return;
       }
-      if (!parsed.valid) return;
+      if (!parsed.valid) {
+        // Never silently clamp > 91 to 91 or revert to an older number: show
+        // invalid feedback and disable recording until a valid 0–91 value is entered.
+        event.target.setAttribute('aria-invalid', 'true');
+        applySilentSideValue(null);
+        return;
+      }
+      event.target.removeAttribute('aria-invalid');
       applySilentSideValue(parsed.value);
     },
     onBlur: (event) => {
       selectOnNextClick = false;
-      // Canonical localized formatting (e.g. "47,5" in French, "47.5" in English)
-      // without rebuilding the DOM so a direct tap on "Record deal" never drops!
+      freshFocusValue = null;
+      const parsed = parsePointsInput(event.target.value);
+      if (!parsed.valid) {
+        // Keep the user's out-of-range/malformed entry visible with invalid
+        // styling instead of unexpectedly substituting a different number.
+        event.target.setAttribute('aria-invalid', 'true');
+        return;
+      }
+      event.target.removeAttribute('aria-invalid');
       const cur = currentShownVal();
       event.target.value = cur !== null ? formatNumber(cur) : '';
     },

@@ -328,12 +328,13 @@ export function currentDeal() {
   return state.game ? M.currentDeal(state.game) : null;
 }
 
-/** True when the deal in play sits before deals already recorded (correction mode). */
+/** True when the deal in play was already recorded (correction mode). */
 export function isCorrecting() {
   if (!state.game) return false;
   const index = M.currentDealIndex(state.game);
   if (index < 0) return false;
-  return state.game.deals.slice(index + 1).some((d) => d.phase === M.PHASE.DONE);
+  const deal = state.game.deals[index];
+  return !!deal.recorded || state.game.deals.slice(index + 1).some((d) => M.dealCounts(d));
 }
 
 export function setTaker(playerId) {

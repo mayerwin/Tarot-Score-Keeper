@@ -7,7 +7,7 @@
  */
 
 import { svg } from './dom.js';
-import { PHASE, calcDealScores } from './model.js';
+import { calcDealScores, dealCounts } from './model.js';
 import { formatNumber, t } from './i18n.js';
 
 const W = 340;
@@ -19,7 +19,7 @@ const PAD = { top: 12, right: 14, bottom: 24, left: 38 };
  * mid-entry.
  */
 export function buildSeries(game, mode) {
-  const deals = game.deals.filter((d) => d.phase === PHASE.DONE);
+  const deals = game.deals.filter((d) => dealCounts(d));
   const dealScores = deals.map((d) => calcDealScores(game, d, game.cfg).scores);
 
   return {
@@ -52,7 +52,7 @@ function gcd(a, b) {
 export function scoreUnit(game) {
   let unit = 0;
   for (const deal of game.deals) {
-    if (deal.phase !== PHASE.DONE) continue;
+    if (!dealCounts(deal)) continue;
     const { scores } = calcDealScores(game, deal, game.cfg);
     for (const v of Object.values(scores)) {
       if (Number.isFinite(v) && v !== 0) unit = gcd(unit, v);

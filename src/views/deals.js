@@ -7,7 +7,7 @@
  */
 
 import { el, icon } from './../dom.js';
-import { formatNumber, t } from './../i18n.js';
+import { formatNumber, formatSigned, t } from './../i18n.js';
 import { toast } from './../sheet.js';
 import * as M from './../model.js';
 import * as store from './../store.js';
@@ -23,6 +23,8 @@ function dealRow(game, deal, index, currentIndex) {
   const isDone = deal.phase === M.PHASE.DONE;
   const won = isDone && !deal.passed ? M.dealAttackWon(deal) : null;
   const margin = isDone && !deal.passed ? M.dealMargin(deal) : null;
+  const scored = isDone && !deal.passed && taker ? M.calcDealScores(game, deal, game.cfg) : null;
+  const takerPts = scored && scored.detail ? scored.scores[taker.id] : null;
 
   const badgeText = isSkipped
     ? '—'
@@ -32,26 +34,33 @@ function dealRow(game, deal, index, currentIndex) {
         ? t(`bid.short.${deal.bid}`)
         : '·';
 
-  const meta = el('span', { class: 'plan__meta' });
+  const meta = el('span', { class: ['plan__meta', isDone && !deal.passed && taker ? 'plan__meta--stack' : null] });
   if (isDone && deal.passed) {
     meta.appendChild(el('span', { class: 'plan__who muted', text: t('deals.status.passed') }));
   } else if (isDone && taker) {
     const label = partner ? `${taker.name} + ${partner.name}` : taker.name;
     meta.appendChild(el('span', { class: 'plan__who' }, el('b', { class: 'plan__dealer', text: label })));
-    if (margin) {
-      meta.appendChild(
-        el('span', {
-          class: ['plan__outcome', margin.won ? 'pts--pos' : 'pts--neg'],
-          text: margin.won ? `+${formatNumber(margin.diff)}` : `−${formatNumber(margin.diff)}`,
-        })
-      );
+
+    const subParts = [];
+    if (margin && Number.isFinite(deal.takerPoints)) {
+      const mSign = margin.won ? `+${formatNumber(margin.diff)}` : `−${formatNumber(margin.diff)}`;
+      subParts.push(`${formatNumber(deal.takerPoints)}/${formatNumber(margin.target)} (${mSign})`);
     } else if (won !== null) {
-      meta.appendChild(
-        el('span', {
-          class: ['plan__outcome', won ? 'pts--pos' : 'pts--neg'],
-          text: won ? '✓' : '✗',
-        })
-      );
+      subParts.push(won ? '✓' : '✗');
+    }
+    if (game.cfg.mode !== 'simple') {
+      if (deal.petit && deal.petit !== 'none') {
+        subParts.push(`Petit (${t(`play.bonus.petit.${deal.petit}`)})`);
+      }
+      if (game.cfg.showPoignee !== false && deal.poignee && deal.poignee !== 'none') {
+        subParts.push(`Poignée ${t(`play.bonus.poignee.${deal.poignee}`)}`);
+      }
+      if (deal.chelem && deal.chelem !== 'none' && M.chelemValue(deal.chelem, game.cfg) !== 0) {
+        subParts.push(t(`play.bonus.chelem.${deal.chelem}`));
+      }
+    }
+    if (subParts.length > 0) {
+      meta.appendChild(el('span', { class: 'plan__sub', text: subParts.join(' · ') }));
     }
   } else if (!isSkipped && dealer) {
     meta.appendChild(
@@ -66,6 +75,15 @@ function dealRow(game, deal, index, currentIndex) {
   }
 
   const statusKey = isSkipped ? 'deals.status.skipped' : isCurrent ? 'deals.status.current' : null;
+  let rightCell;
+  if (statusKey) {
+    rightCell = el('span', { class: 'plan__status', text: t(statusKey) });
+  } else if (takerPts !== null) {
+    const cls = takerPts > 0 ? 'pts--pos' : takerPts < 0 ? 'pts--neg' : null;
+    rightCell = el('span', { class: ['plan__outcome', cls], text: formatSigned(takerPts) });
+  } else {
+    rightCell = el('span');
+  }
 
   return el(
     'button',
@@ -101,7 +119,7 @@ function dealRow(game, deal, index, currentIndex) {
       text: badgeText,
     }),
     meta,
-    statusKey ? el('span', { class: 'plan__status', text: t(statusKey) }) : el('span'),
+    rightCell,
     icon('chevronRight', { class: 'plan__go' })
   );
 }

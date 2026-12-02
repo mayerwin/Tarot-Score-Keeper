@@ -492,3 +492,121 @@ test('Game visibility options toggle Result & scoring params, persist to New Gam
   await freshCtx.close();
   await ctx.close();
 });
+
+test('Deals tab shows exact scored points matching Standings (plus card detail), and reopened deals stay in sync', async ({ page }) => {
+  await seedGame(page, { players: FIVE, targetDeals: 0 });
+
+  // D1: Dan + Eva, Prise, 1 oudler (51), 45 pts (-6 card margin) -> Dan -62, Eva -31, Def +31
+  await playDeal(page, { takerName: 'Dan', bid: 'Prise', partnerName: 'Eva', oudlers: 1, points: 45 });
+  // D2: Ana + Ben, Prise, 2 oudlers (41), 80 pts (+39 card margin) -> Ana +128, Ben +64, Def -64
+  await playDeal(page, { takerName: 'Ana', bid: 'Prise', partnerName: 'Ben', oudlers: 2, points: 80 });
+
+  await tab(page, 'Deals').click();
+  const d1Row = page.locator('[data-fk="deal:0"]');
+  const d2Row = page.locator('[data-fk="deal:1"]');
+  // Column 4 shows actual scored points (matching Standings!), subline shows card points/target
+  await expect(d1Row.locator('.plan__outcome')).toHaveText('-62');
+  await expect(d1Row.locator('.plan__sub')).toContainText('45/51');
+  await expect(d2Row.locator('.plan__outcome')).toHaveText('+128');
+  await expect(d2Row.locator('.plan__sub')).toContainText('80/41');
+
+  // Reopening D2 keeps Standings and Deal-by-deal table completely in sync (marked with ✎)
+  await d2Row.click();
+  await page.locator('.sheet__action', { hasText: 'Reopen for correction' }).click();
+  await page.locator('.sheet__panel .btn--primary', { hasText: 'Edit' }).click();
+  await tab(page, 'Standings').click();
+  await expect(page.locator('.board__row').first()).toContainText('Ana');
+  await expect(page.locator('.board__score').first()).toHaveText('159');
+  await expect(page.locator('[data-fk="hist:1"]')).toContainText('✎');
+  await expect(page.locator('.sheetgrid__row')).toHaveCount(2);
+});
+
+test('Mobile Enchère phase auto-scrolls to the next choice (Contract -> Start the hand)', async ({ browser }) => {
+  const ctx = await browser.newContext({
+    viewport: { width: 375, height: 640 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const page = await ctx.newPage();
+  await seedGame(page, { players: FIVE, targetDeals: 0 });
+
+  // Start at top of page; verify Contract section or Dock sits below the fold on 375x640
+  const startScroll = await page.evaluate(() => window.scrollY);
+  expect(startScroll).toBe(0);
+
+  // Pick Taker -> auto-scrolls down toward Contract bid grid
+  await page.locator('.takerrow__pick', { hasText: 'Ana' }).tap();
+  await page.waitForTimeout(450);
+  const afterTakerScroll = await page.evaluate(() => window.scrollY);
+  expect(afterTakerScroll).toBeGreaterThan(0);
+
+  // Pick Bid -> auto-scrolls down so "Start the hand" button is comfortably in view
+  await page.locator('[data-fk="bid:garde"]').tap();
+  await page.waitForTimeout(450);
+  const lockBox = await page.locator('[data-fk="lockcontract"]').boundingBox();
+  expect(lockBox).not.toBeNull();
+  expect(lockBox.y + lockBox.height).toBeLessThanOrEqual(640);
+
+  await ctx.close();
+});
+
+test('Points input never silently replaces values: handles Android Gboard collapsed selection, rejects >91 cleanly, and ignores vertical touch scroll on slider', async ({ page }) => {
+  await seedGame(page, { players: FOUR, targetDeals: 2, settings: { lang: 'fr' } });
+
+  await page.locator('.takerrow__pick', { hasText: 'Ana' }).click();
+  await page.locator('[data-fk="bid:garde"]').click();
+  await page.locator('[data-fk="lockcontract"]').click();
+  await page.locator('[data-fk="oudler:2"]').click();
+
+  const input = page.locator('[data-fk="ptsinput"]');
+
+  // Seed 46 first
+  await input.fill('46');
+  await input.blur();
+  await expect(input).toHaveValue('46');
+
+  // 1. Simulate Android Gboard collapsing focus selection to end of "46" before inserting "5", then "2"
+  await input.focus();
+  await input.evaluate((el) => {
+    el.setSelectionRange(el.value.length, el.value.length);
+  });
+  await page.keyboard.type('5');
+  await expect(input).toHaveValue('5');
+  await page.keyboard.type('2');
+  await expect(input).toHaveValue('52');
+  await expect(page.locator('[data-fk="ptside:attack"]')).toContainText('52');
+
+  // 2. Typing out-of-range "95" (> 91) does NOT silently clamp/replace with "91" or old "52"!
+  await input.blur();
+  await input.click();
+  await page.keyboard.type('95');
+  await expect(input).toHaveValue('95');
+  await expect(input).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.locator('[data-fk="recorddeal"]')).toBeDisabled();
+  await expect(page.locator('[data-fk="chelem:announced_made"]')).toHaveCount(0);
+  await input.blur();
+  // On blur, "95" is NOT mysteriously overwritten with "91" or "52"!
+  await expect(input).toHaveValue('95');
+
+  // Fixing to valid "48" clears invalid state immediately
+  await input.click();
+  await page.keyboard.type('48');
+  await expect(input).toHaveValue('48');
+  await expect(input).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(page.locator('[data-fk="recorddeal"]')).toBeEnabled();
+
+  // 3. Simulate a vertical touch scroll across the slider track (touchstart -> premature input -> touchmove vertical -> touchcancel)
+  await page.locator('[data-fk="ptsslider"]').evaluate((slider) => {
+    const rect = slider.getBoundingClientRect();
+    const t0 = new Touch({ identifier: 1, target: slider, clientX: rect.left + rect.width * 0.85, clientY: rect.top + 10 });
+    slider.dispatchEvent(new TouchEvent('touchstart', { touches: [t0], targetTouches: [t0], changedTouches: [t0], bubbles: true }));
+    slider.value = '77.5';
+    slider.dispatchEvent(new Event('input', { bubbles: true }));
+    const t1 = new Touch({ identifier: 1, target: slider, clientX: rect.left + rect.width * 0.85, clientY: rect.top + 45 });
+    slider.dispatchEvent(new TouchEvent('touchmove', { touches: [t1], targetTouches: [t1], changedTouches: [t1], bubbles: true }));
+    slider.dispatchEvent(new TouchEvent('touchcancel', { touches: [], targetTouches: [], changedTouches: [t1], bubbles: true }));
+  });
+  // Entered value "48" MUST remain untouched!
+  await expect(input).toHaveValue('48');
+  await expect(page.locator('[data-fk="ptside:attack"]')).toContainText('48');
+});

@@ -94,7 +94,7 @@ function openPlayerSheet(game, playerId) {
 
 function standingsPanel(game) {
   const rows = M.standings(game);
-  const played = game.deals.some((d) => d.phase === M.PHASE.DONE);
+  const played = game.deals.some((d) => M.dealCounts(d));
   const best = rows.length ? rows[0].score : 0;
   const manage = store.state.manageSeats;
 
@@ -184,7 +184,7 @@ function standingsPanel(game) {
 function historyPanel(game) {
   const done = [];
   game.deals.forEach((deal, index) => {
-    if (deal.phase === M.PHASE.DONE) done.push({ deal, index });
+    if (M.dealCounts(deal)) done.push({ deal, index });
   });
 
   if (done.length === 0) return emptyState(t('board.history.empty'));
@@ -237,7 +237,7 @@ function historyPanel(game) {
             store.reopenDeal(index);
           },
         },
-        el('span', { class: 'hist__n', text: t('deals.step', { n: index + 1 }) }),
+        el('span', { class: 'hist__n', text: deal.phase === M.PHASE.DONE ? t('deals.step', { n: index + 1 }) : `${t('deals.step', { n: index + 1 })}✎` }),
         el('span', {
           class: ['hist__cards', won === true ? 'pts--pos' : won === false ? 'pts--neg' : null],
           text: bidCode,

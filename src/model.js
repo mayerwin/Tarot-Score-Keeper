@@ -914,7 +914,7 @@ export function takerStats(game, playerId) {
   let partnered = 0;
   let partnerWon = 0;
   for (const deal of game.deals) {
-    if (deal.phase !== PHASE.DONE || deal.passed) continue;
+    if (!dealCounts(deal) || deal.passed) continue;
     const w = dealAttackWon(deal);
     if (deal.takerId === playerId) {
       taken += 1;
@@ -948,7 +948,7 @@ export function isComplete(game) {
 
 export function progress(game) {
   const playable = playableDeals(game);
-  const done = playable.filter((d) => d.phase === PHASE.DONE).length;
+  const done = playable.filter((d) => dealCounts(d)).length;
   return { done, total: playable.length, openEnded: game.targetDeals === 0 };
 }
 

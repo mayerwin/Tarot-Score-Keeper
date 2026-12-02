@@ -492,3 +492,51 @@ test('Petit Chelem scoring and visibility toggles gate Poignée, Chelem, Petit C
   g.cfg.showChelem = false;
   assert.equal(M.calcDealScores(g, g.deals[1]).detail.unit, 160);
 });
+
+test('5-player Garde failed by 5 with Petit au bout Defense scores exact FFT -160 / -80 / +80 and reopened deals stay consistent', () => {
+  const g = makeGame(5);
+  const [m, j, l, c, e] = g.players.map((p) => p.id);
+  // Garde (x2), 1 oudler (target 51), 46 pts (-5) + Petit au bout Defense (-10*2 = -20)
+  // unit = -(25 + 5)*2 - 20 = -80 -> Taker -160, Partner -80, 3 Defenders +80 each
+  playDeal(g, 0, { taker: 4, partner: 2, bid: 'garde', oudlers: 1, takerPoints: 46, petit: 'defense' });
+  const r = M.calcDealScores(g, g.deals[0]);
+  assert.equal(r.detail.contractScore, -60);
+  assert.equal(r.detail.petitPts, -20);
+  assert.equal(r.detail.unit, -80);
+  assert.equal(r.scores[e], -160);
+  assert.equal(r.scores[l], -80);
+  assert.equal(r.scores[m], 80);
+  assert.equal(r.scores[j], 80);
+  assert.equal(r.scores[c], 80);
+
+  // Reopening a recorded deal keeps standings, progress, and takerStats in sync
+  g.deals[0].phase = M.PHASE.RESULT;
+  assert.equal(M.dealCounts(g.deals[0]), true);
+  assert.equal(M.progress(g).done, 1);
+  assert.equal(M.takerStats(g, e).taken, 1);
+  assert.equal(M.takerStats(g, e).won, 0);
+  assert.equal(M.standings(g).find((row) => row.id === e).score, -160);
+});
+
+test('5-player failed Garde with Defense Petit au bout scores exactly -160 / -80 / +80 and reopened deals stay consistent across standings, stats, and progress', () => {
+  const g = makeGame(5);
+  const [a, b, c, d, e] = g.players.map((p) => p.id);
+  // Garde (x2), 1 oudler (target 51), 46 pts (-5), Petit au bout by Defense (-10*2=-20)
+  // unit = -(25+5)*2 - 20 = -80 -> Taker -160, Partner -80, 3 Defenders +80 each
+  playDeal(g, 0, { taker: 4, partner: 2, bid: 'garde', oudlers: 1, takerPoints: 46, petit: 'defense' });
+  const r = M.calcDealScores(g, g.deals[0]);
+  assert.equal(r.detail.unit, -80);
+  assert.equal(r.scores[e], -160);
+  assert.equal(r.scores[c], -80);
+  assert.equal(r.scores[a], 80);
+  assert.equal(r.scores[b], 80);
+  assert.equal(r.scores[d], 80);
+  assert.equal(Object.values(r.scores).reduce((s, x) => s + x, 0), 0);
+
+  // Reopen Deal 1 for editing (recorded stays true, phase = RESULT)
+  g.deals[0].phase = M.PHASE.RESULT;
+  assert.equal(M.dealCounts(g.deals[0]), true);
+  assert.equal(M.progress(g).done, 1);
+  assert.equal(M.takerStats(g, e).taken, 1);
+  assert.equal(M.standings(g).find((row) => row.id === e).score, -160);
+});
