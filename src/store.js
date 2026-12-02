@@ -67,6 +67,30 @@ function persistSettings() {
   storage.saveSettings(state.settings);
 }
 
+export const TABLE_PREF_KEYS = Object.freeze([
+  'showCalledKing',
+  'showPoignee',
+  'showChelem',
+  'showPetitChelem',
+  'showMisere',
+  'autoMort',
+]);
+
+export function saveTablePrefs(partial) {
+  if (!partial || typeof partial !== 'object') return;
+  const next = { ...(state.settings.tablePrefs || {}) };
+  let changed = false;
+  for (const k of TABLE_PREF_KEYS) {
+    if (typeof partial[k] === 'boolean' && next[k] !== partial[k]) {
+      next[k] = partial[k];
+      changed = true;
+    }
+  }
+  if (!changed) return;
+  state.settings.tablePrefs = next;
+  persistSettings();
+}
+
 export function setSetting(key, value) {
   state.settings[key] = value;
   persistSettings();
@@ -376,10 +400,17 @@ export function setAlone(alone) {
   });
 }
 
+function pruneDealChelem(game, deal) {
+  if (!deal || deal.chelem === 'none') return;
+  if (!M.availableChelems(deal, game.cfg).includes(deal.chelem)) {
+    deal.chelem = 'none';
+  }
+}
+
 export function setOudlers(oudlers) {
   const deal = currentDeal();
   if (!deal) return;
-  commit(() => {
+  commit((game) => {
     deal.oudlers = deal.oudlers === oudlers ? null : oudlers;
     const target = M.targetForOudlers(deal.oudlers);
     if (target !== null && Number.isFinite(deal.takerPoints)) {
@@ -387,13 +418,14 @@ export function setOudlers(oudlers) {
     } else {
       deal.attackWon = null;
     }
+    pruneDealChelem(game, deal);
   });
 }
 
 export function setTakerPoints(points, options) {
   const deal = currentDeal();
   if (!deal) return;
-  commit(() => {
+  commit((game) => {
     const clean = points === null ? null : M.roundHalf(points);
     deal.takerPoints = clean;
     const target = M.targetForOudlers(deal.oudlers);
@@ -402,6 +434,7 @@ export function setTakerPoints(points, options) {
     } else {
       deal.attackWon = null;
     }
+    pruneDealChelem(game, deal);
   }, options);
 }
 
@@ -664,9 +697,16 @@ export function renamePlayer(playerId, name) {
 /* --------------------------------------------------------------- scoring */
 
 export function setConfig(key, value) {
+  if (TABLE_PREF_KEYS.includes(key) && typeof value === 'boolean') {
+    saveTablePrefs({ [key]: value });
+  }
   commit((game) => {
     game.cfg[key] = value;
     if (key === 'autoMort') M.applyAutoMort(game);
+    if (key === 'showChelem' || key === 'showPetitChelem') {
+      const cur = M.currentDeal(game);
+      if (cur && cur.phase !== M.PHASE.DONE) pruneDealChelem(game, cur);
+    }
   });
 }
 

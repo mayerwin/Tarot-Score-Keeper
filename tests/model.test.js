@@ -160,10 +160,16 @@ test('Official FFT bonuses: Petit au bout, Poignée, Chelem, and Misère', () =>
   // Made contract (25+0)*2 = +50, failed announced chelem -200 -> unit = -150
   assert.equal(M.calcDealScores(g, g.deals[3]).detail.unit, -150);
 
-  // Misère house rule (+10 from every other active player in Official mode)
+  // Misère house rule is OFF by default (not an official FFT rule)
   M.appendDeal(g);
   playDeal(g, 4, { taker: 0, bid: 'prise', oudlers: 2, takerPoints: 41, misere: [1] });
-  // Contract: a +75, b/c/d -25; Misère by b: b +30, a/c/d -10 -> a +65, b +5, c -35, d -35 (zero-sum!)
+  const r5Off = M.calcDealScores(g, g.deals[4]);
+  assert.equal(r5Off.scores[a], 75);
+  assert.equal(r5Off.scores[b], -25);
+
+  // When showMisere is enabled, Misère adds +10 from every other active player (zero-sum!)
+  g.cfg.showMisere = true;
+  // Contract: a +75, b/c/d -25; Misère by b: b +30, a/c/d -10 -> a +65, b +5, c -35, d -35
   const r5 = M.calcDealScores(g, g.deals[4]);
   assert.equal(r5.scores[a], 65);
   assert.equal(r5.scores[b], 5);
@@ -370,4 +376,119 @@ test('sanitizeGame rejects malformed payloads, future schema versions, and proto
   assert.equal(clean.deals[0].takerPoints, 91);
   assert.equal(clean.deals[0].oudlers, null);
   assert.equal(({}).polluted, undefined);
+});
+
+test('Default visibility options match official FFT rules and legacy games sanitize cleanly', () => {
+  const cfg = M.defaultConfig();
+  assert.equal(cfg.showCalledKing, false);
+  assert.equal(cfg.showPoignee, true); // Official FFT rule (Article 15)
+  assert.equal(cfg.showChelem, true); // Official FFT rule
+  assert.equal(cfg.showPetitChelem, false); // House variant
+  assert.equal(cfg.showMisere, false); // Not an official FFT rule
+
+  const legacy = JSON.parse(JSON.stringify(makeGame(5)));
+  delete legacy.cfg.showCalledKing;
+  delete legacy.cfg.showPoignee;
+  delete legacy.cfg.showChelem;
+  delete legacy.cfg.showPetitChelem;
+  delete legacy.cfg.showMisere;
+  delete legacy.cfg.petitChelemAnnounced;
+  const clean = M.sanitizeGame(legacy);
+  assert.equal(clean.cfg.showCalledKing, false);
+  assert.equal(clean.cfg.showPoignee, true);
+  assert.equal(clean.cfg.showChelem, true);
+  assert.equal(clean.cfg.showPetitChelem, false);
+  assert.equal(clean.cfg.showMisere, false);
+  assert.equal(clean.cfg.petitChelemAnnounced, 200);
+});
+
+test('availableChelems restricts choices strictly to what is technically possible', () => {
+  const defCfg = M.defaultConfig(); // showChelem: true, showPetitChelem: false
+  // Unset points, passed deal, or disabled rules -> hidden completely
+  assert.deepEqual(M.availableChelems({ takerPoints: null, oudlers: 2, passed: false }, defCfg), []);
+  assert.deepEqual(M.availableChelems({ takerPoints: 91, oudlers: 3, passed: true }, defCfg), []);
+  assert.deepEqual(
+    M.availableChelems({ takerPoints: 91, oudlers: 3, passed: false }, { ...defCfg, showChelem: false }),
+    []
+  );
+
+  // Default (Grand Chelem only):
+  // - 91 pts: ONLY made slams (never failed, never defense slam)
+  assert.deepEqual(
+    M.availableChelems({ takerPoints: 91, oudlers: 3, passed: false }, defCfg),
+    ['none', 'announced_made', 'unannounced_made']
+  );
+  // - 47 pts (< 91, > 0): ONLY announced_failed (never made, never defense slam)
+  assert.deepEqual(
+    M.availableChelems({ takerPoints: 47, oudlers: 2, passed: false }, defCfg),
+    ['none', 'announced_failed']
+  );
+  // - 0 pts (Defense took all 91): announced_failed + defense_made (never Attack made)
+  assert.deepEqual(
+    M.availableChelems({ takerPoints: 0, oudlers: 0, passed: false }, defCfg),
+    ['none', 'announced_failed', 'defense_made']
+  );
+
+  // Grand + Petit Chelem both enabled:
+  const bothCfg = { ...defCfg, showChelem: true, showPetitChelem: true };
+  // - 91 pts: Grand Chelem made only (not Petit Chelem)
+  assert.deepEqual(
+    M.availableChelems({ takerPoints: 91, oudlers: 3, passed: false }, bothCfg),
+    ['none', 'announced_made', 'unannounced_made']
+  );
+  // - 80 pts won: Grand failed + Petit made (announced/unannounced) + Petit failed
+  assert.deepEqual(
+    M.availableChelems({ takerPoints: 80, oudlers: 2, passed: false }, bothCfg),
+    ['none', 'announced_failed', 'petit_announced_made', 'petit_unannounced_made', 'petit_announced_failed']
+  );
+  // - 80 pts with oudlers unset (>= 56 guarantees win): Petit made still offered immediately
+  assert.deepEqual(
+    M.availableChelems({ takerPoints: 80, oudlers: null, passed: false }, bothCfg),
+    ['none', 'announced_failed', 'petit_announced_made', 'petit_unannounced_made', 'petit_announced_failed']
+  );
+  // - 35 pts lost: NO Petit made (only failed choices)
+  assert.deepEqual(
+    M.availableChelems({ takerPoints: 35, oudlers: 2, passed: false }, bothCfg),
+    ['none', 'announced_failed', 'petit_announced_failed']
+  );
+  // - 0 pts: Grand failed + defense_made + Petit failed
+  assert.deepEqual(
+    M.availableChelems({ takerPoints: 0, oudlers: 0, passed: false }, bothCfg),
+    ['none', 'announced_failed', 'defense_made', 'petit_announced_failed']
+  );
+
+  // Petit Chelem ONLY (Grand Chelem hidden):
+  const petitOnly = { ...defCfg, showChelem: false, showPetitChelem: true };
+  assert.deepEqual(M.availableChelems({ takerPoints: 91, oudlers: 3, passed: false }, petitOnly), []);
+  assert.deepEqual(
+    M.availableChelems({ takerPoints: 80, oudlers: 2, passed: false }, petitOnly),
+    ['none', 'petit_announced_made', 'petit_unannounced_made', 'petit_announced_failed']
+  );
+});
+
+test('Petit Chelem scoring and visibility toggles gate Poignée, Chelem, Petit Chelem, and Misère', () => {
+  const g = makeGame(4, { showPetitChelem: true });
+  // Garde (x2), 2 oudlers (41), 81 pts -> contract = (25+40)*2 = +130
+  playDeal(g, 0, { taker: 0, bid: 'garde', oudlers: 2, takerPoints: 81, chelem: 'petit_announced_made' });
+  assert.equal(M.calcDealScores(g, g.deals[0]).detail.unit, 130 + 200);
+
+  g.deals[0].chelem = 'petit_unannounced_made';
+  assert.equal(M.calcDealScores(g, g.deals[0]).detail.unit, 130 + 100);
+
+  g.deals[0].chelem = 'petit_announced_failed';
+  assert.equal(M.calcDealScores(g, g.deals[0]).detail.unit, 130 - 100);
+
+  // Hiding Petit Chelem zeroes its score cleanly
+  g.cfg.showPetitChelem = false;
+  assert.equal(M.calcDealScores(g, g.deals[0]).detail.unit, 130);
+
+  // Hiding Poignée and Grand Chelem zeroes their scores cleanly
+  M.appendDeal(g);
+  playDeal(g, 1, { taker: 0, bid: 'garde', oudlers: 3, takerPoints: 91, poignee: 'double', chelem: 'announced_made' });
+  // Contract = (25 + 55) * 2 = 160; double poignee = +30; chelem = +400 -> 590
+  assert.equal(M.calcDealScores(g, g.deals[1]).detail.unit, 590);
+  g.cfg.showPoignee = false;
+  assert.equal(M.calcDealScores(g, g.deals[1]).detail.unit, 560);
+  g.cfg.showChelem = false;
+  assert.equal(M.calcDealScores(g, g.deals[1]).detail.unit, 160);
 });

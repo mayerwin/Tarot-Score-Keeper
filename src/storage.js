@@ -203,7 +203,10 @@ export const DEFAULT_SETTINGS = Object.freeze({
   chartMode: 'cumulative',
   pointsSide: 'attack', // 'attack' | 'defense' — preferred side when counting card points
   roster: [], // known players: [{ name, always }], in seating order
+  tablePrefs: {}, // remembered game/rule visibility toggles reused on New Game
 });
+
+const BOOL_PREFS = ['showCalledKing', 'showPoignee', 'showChelem', 'showPetitChelem', 'showMisere', 'autoMort'];
 
 export function loadSettings() {
   const raw = readJSON(SETTINGS_KEY, {});
@@ -214,6 +217,13 @@ export function loadSettings() {
   if (typeof s.lang !== 'string') s.lang = null;
   if (typeof s.lastGameId !== 'string') s.lastGameId = null;
   s.roster = roster.sanitize(s.roster);
+  const cleanPrefs = {};
+  if (s.tablePrefs && typeof s.tablePrefs === 'object') {
+    for (const k of BOOL_PREFS) {
+      if (typeof s.tablePrefs[k] === 'boolean') cleanPrefs[k] = s.tablePrefs[k];
+    }
+  }
+  s.tablePrefs = cleanPrefs;
   return s;
 }
 

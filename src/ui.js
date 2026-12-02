@@ -101,12 +101,13 @@ export function segRow({ label, subtitle, options, value, onChange, stack = fals
   return row(label, subtitle, seg({ options, value, onChange, label, block: stack, disabled }), { stack });
 }
 
-export function check({ label, checked, onChange, id, disabled = false }) {
+export function check({ label, checked, onChange, id, disabled = false, fk = null }) {
   const input = el('input', {
     type: 'checkbox',
     checked,
     id,
     disabled,
+    dataset: fk ? { fk } : null,
     onChange: (event) => onChange(event.target.checked),
   });
   return el(
@@ -118,14 +119,14 @@ export function check({ label, checked, onChange, id, disabled = false }) {
   );
 }
 
-export function checkRow({ label, subtitle, checked, onChange, disabled = false }) {
+export function checkRow({ label, subtitle, checked, onChange, disabled = false, fk = null }) {
   return el(
     'div',
     { class: 'row' },
     el(
       'div',
       { class: 'row__label' },
-      check({ label, checked, onChange, disabled }),
+      check({ label, checked, onChange, disabled, fk }),
       subtitle ? el('small', { class: 'is-indented', text: subtitle }) : null
     )
   );
@@ -378,59 +379,114 @@ export function scoringPanel({ cfg, playerCount = 5, locked = false, onChange, o
 
   /* ---- 2. Method-specific editable parameters ---- */
   if (mode === 'official') {
-    wrap.appendChild(
-      panel(
-        numberRow('baseContract', t('scoring.param.base'), t('scoring.param.base.hint'), 0, 200, null, 5),
-        contractMultipliersBlock(),
-        numberRow('petitBonus', t('scoring.param.petit'), t('scoring.param.petit.hint'), 0, 100, null, 5),
+    const officialRows = [
+      numberRow('baseContract', t('scoring.param.base'), t('scoring.param.base.hint'), 0, 200, null, 5),
+      contractMultipliersBlock(),
+      numberRow('petitBonus', t('scoring.param.petit'), t('scoring.param.petit.hint'), 0, 100, null, 5),
+    ];
+    if (cfg.showPoignee !== false) {
+      officialRows.push(
         numberRow('poigneeSimple', t('scoring.param.poigneeSimple'), null, 0, 200, null, 5),
         numberRow('poigneeDouble', t('scoring.param.poigneeDouble'), null, 0, 200, null, 5),
-        numberRow('poigneeTriple', t('scoring.param.poigneeTriple'), null, 0, 200, null, 5),
+        numberRow('poigneeTriple', t('scoring.param.poigneeTriple'), null, 0, 200, null, 5)
+      );
+    }
+    if (cfg.showChelem !== false) {
+      officialRows.push(
         numberRow('chelemAnnounced', t('scoring.param.chelemAnnounced'), null, 0, 1000, null, 50),
         numberRow('chelemUnannounced', t('scoring.param.chelemUnannounced'), null, 0, 1000, null, 50),
-        numberRow('chelemFailed', t('scoring.param.chelemFailed'), null, 0, 1000, (v) => (v === 0 ? '0' : `−${formatNumber(v)}`), 50),
+        numberRow('chelemFailed', t('scoring.param.chelemFailed'), null, 0, 1000, (v) => (v === 0 ? '0' : `−${formatNumber(v)}`), 50)
+      );
+    }
+    if (cfg.showPetitChelem) {
+      officialRows.push(
+        numberRow('petitChelemAnnounced', t('scoring.param.petitChelemAnnounced'), null, 0, 1000, null, 50),
+        numberRow('petitChelemUnannounced', t('scoring.param.petitChelemUnannounced'), null, 0, 1000, null, 50),
+        numberRow(
+          'petitChelemFailed',
+          t('scoring.param.petitChelemFailed'),
+          null,
+          0,
+          1000,
+          (v) => (v === 0 ? '0' : `−${formatNumber(v)}`),
+          50
+        )
+      );
+    }
+    if (cfg.showMisere) {
+      officialRows.push(
         numberRow('misereBonus', t('scoring.param.misere'), t('scoring.param.misere.hint'), 0, 100, (v) =>
           v === 0 ? t('scoring.param.off') : formatNumber(v), 5
         )
-      )
-    );
+      );
+    }
+    wrap.appendChild(panel(...officialRows));
   } else if (mode === 'belote') {
-    wrap.appendChild(
-      panel(
-        row(
-          t('scoring.belote.split'),
-          t(`scoring.belote.split.${cfg.beloteSplit}.hint`),
-          seg({
-            block: true,
-            label: t('scoring.belote.split'),
-            disabled: locked,
-            value: cfg.beloteSplit,
-            onChange: (v) => onChange('beloteSplit', v),
-            options: [
-              { value: 'role', label: t('scoring.belote.split.role') },
-              { value: 'pool', label: t('scoring.belote.split.pool') },
-              { value: 'flat', label: t('scoring.belote.split.flat') },
-            ],
-          }),
-          { stack: true }
-        ),
-        checkRow({
-          label: t('scoring.belote.failMult'),
-          subtitle: t('scoring.belote.failMult.hint'),
-          checked: cfg.beloteFailMult,
+    const beloteRows = [
+      row(
+        t('scoring.belote.split'),
+        t(`scoring.belote.split.${cfg.beloteSplit}.hint`),
+        seg({
+          block: true,
+          label: t('scoring.belote.split'),
           disabled: locked,
-          onChange: (v) => onChange('beloteFailMult', v),
+          value: cfg.beloteSplit,
+          onChange: (v) => onChange('beloteSplit', v),
+          options: [
+            { value: 'role', label: t('scoring.belote.split.role') },
+            { value: 'pool', label: t('scoring.belote.split.pool') },
+            { value: 'flat', label: t('scoring.belote.split.flat') },
+          ],
         }),
-        contractMultipliersBlock(),
-        numberRow('petitBonus', t('scoring.param.petit'), t('scoring.param.petit.hint'), 0, 100, null, 5),
+        { stack: true }
+      ),
+      checkRow({
+        label: t('scoring.belote.failMult'),
+        subtitle: t('scoring.belote.failMult.hint'),
+        checked: cfg.beloteFailMult,
+        disabled: locked,
+        onChange: (v) => onChange('beloteFailMult', v),
+      }),
+      contractMultipliersBlock(),
+      numberRow('petitBonus', t('scoring.param.petit'), t('scoring.param.petit.hint'), 0, 100, null, 5),
+    ];
+    if (cfg.showPoignee !== false) {
+      beloteRows.push(
         numberRow('poigneeSimple', t('scoring.param.poigneeSimple'), null, 0, 200, null, 5),
         numberRow('poigneeDouble', t('scoring.param.poigneeDouble'), null, 0, 200, null, 5),
-        numberRow('poigneeTriple', t('scoring.param.poigneeTriple'), null, 0, 200, null, 5),
+        numberRow('poigneeTriple', t('scoring.param.poigneeTriple'), null, 0, 200, null, 5)
+      );
+    }
+    if (cfg.showChelem !== false) {
+      beloteRows.push(
+        numberRow('chelemAnnounced', t('scoring.param.chelemAnnounced'), null, 0, 1000, null, 50),
+        numberRow('chelemUnannounced', t('scoring.param.chelemUnannounced'), null, 0, 1000, null, 50),
+        numberRow('chelemFailed', t('scoring.param.chelemFailed'), null, 0, 1000, (v) => (v === 0 ? '0' : `−${formatNumber(v)}`), 50)
+      );
+    }
+    if (cfg.showPetitChelem) {
+      beloteRows.push(
+        numberRow('petitChelemAnnounced', t('scoring.param.petitChelemAnnounced'), null, 0, 1000, null, 50),
+        numberRow('petitChelemUnannounced', t('scoring.param.petitChelemUnannounced'), null, 0, 1000, null, 50),
+        numberRow(
+          'petitChelemFailed',
+          t('scoring.param.petitChelemFailed'),
+          null,
+          0,
+          1000,
+          (v) => (v === 0 ? '0' : `−${formatNumber(v)}`),
+          50
+        )
+      );
+    }
+    if (cfg.showMisere) {
+      beloteRows.push(
         numberRow('misereBonus', t('scoring.param.misere'), t('scoring.param.misere.hint'), 0, 100, (v) =>
           v === 0 ? t('scoring.param.off') : formatNumber(v), 5
         )
-      )
-    );
+      );
+    }
+    wrap.appendChild(panel(...beloteRows));
   } else {
     // Ultra-Simplified: quick presets + editable per-role weights + optional contract scaling
     const presetRow = el(
@@ -491,3 +547,64 @@ export function scoringPanel({ cfg, playerCount = 5, locked = false, onChange, o
 
   return wrap;
 }
+
+/**
+ * Shared table & optional-rule visibility panel used in both Setup (new game)
+ * and Settings (current game). All choices persist across New Game and are
+ * preserved in share links.
+ */
+export function tableOptionsPanel({ cfg, onChange, leadingRows = [], disabled = false }) {
+  const rows = [
+    ...leadingRows,
+    checkRow({
+      label: t('setup.table.showCalledKing'),
+      subtitle: t('setup.table.showCalledKing.hint'),
+      checked: !!cfg.showCalledKing,
+      disabled,
+      fk: 'opt:showCalledKing',
+      onChange: (v) => onChange('showCalledKing', v),
+    }),
+    checkRow({
+      label: t('setup.table.showPoignee'),
+      subtitle: t('setup.table.showPoignee.hint'),
+      checked: cfg.showPoignee !== false,
+      disabled,
+      fk: 'opt:showPoignee',
+      onChange: (v) => onChange('showPoignee', v),
+    }),
+    checkRow({
+      label: t('setup.table.showChelem'),
+      subtitle: t('setup.table.showChelem.hint'),
+      checked: cfg.showChelem !== false,
+      disabled,
+      fk: 'opt:showChelem',
+      onChange: (v) => onChange('showChelem', v),
+    }),
+    checkRow({
+      label: t('setup.table.showPetitChelem'),
+      subtitle: t('setup.table.showPetitChelem.hint'),
+      checked: !!cfg.showPetitChelem,
+      disabled,
+      fk: 'opt:showPetitChelem',
+      onChange: (v) => onChange('showPetitChelem', v),
+    }),
+    checkRow({
+      label: t('setup.table.showMisere'),
+      subtitle: t('setup.table.showMisere.hint'),
+      checked: !!cfg.showMisere,
+      disabled,
+      fk: 'opt:showMisere',
+      onChange: (v) => onChange('showMisere', v),
+    }),
+    checkRow({
+      label: t('setup.table.autoMort'),
+      subtitle: t('setup.table.autoMort.hint'),
+      checked: !!cfg.autoMort,
+      disabled,
+      fk: 'opt:autoMort',
+      onChange: (v) => onChange('autoMort', v),
+    }),
+  ];
+  return panel(...rows);
+}
+

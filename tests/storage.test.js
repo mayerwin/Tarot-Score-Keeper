@@ -116,10 +116,31 @@ test('the games list reflects writes, scoring mode summary, and deletions', () =
   assert.deepEqual(storage.listGames(), []);
 });
 
-test('settings persist pointsSide preference cleanly', () => {
-  storage.saveSettings({ theme: 'dark', pointsSide: 'defense' });
+test('settings persist pointsSide and tablePrefs cleanly while ignoring invalid keys', () => {
+  storage.saveSettings({
+    theme: 'dark',
+    pointsSide: 'defense',
+    tablePrefs: {
+      showCalledKing: true,
+      showPoignee: false,
+      showChelem: false,
+      showPetitChelem: true,
+      showMisere: true,
+      autoMort: true,
+      bogusKey: true,
+      showCalledKingBad: 'yes',
+    },
+  });
   const loaded = storage.loadSettings();
   assert.equal(loaded.theme, 'dark');
   assert.equal(loaded.pointsSide, 'defense');
-  storage.saveSettings({ theme: 'system', pointsSide: 'attack' });
+  assert.deepEqual(loaded.tablePrefs, {
+    showCalledKing: true,
+    showPoignee: false,
+    showChelem: false,
+    showPetitChelem: true,
+    showMisere: true,
+    autoMort: true,
+  });
+  storage.saveSettings({ theme: 'system', pointsSide: 'attack', tablePrefs: {} });
 });

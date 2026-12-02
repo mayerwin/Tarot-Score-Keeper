@@ -74,6 +74,14 @@ function packConfig(cfg) {
     cfg.simpleDefWin,
     cfg.simpleDefLose,
     cfg.autoMort ? 1 : 0,
+    cfg.showCalledKing ? 1 : 0,
+    cfg.showPoignee !== false ? 1 : 0,
+    cfg.showChelem !== false ? 1 : 0,
+    cfg.showPetitChelem ? 1 : 0,
+    cfg.showMisere ? 1 : 0,
+    cfg.petitChelemAnnounced,
+    cfg.petitChelemUnannounced,
+    cfg.petitChelemFailed,
   ];
 }
 
@@ -105,6 +113,14 @@ function unpackConfig(arr) {
     simpleDefWin,
     simpleDefLose,
     autoMort,
+    showCalledKing,
+    showPoignee,
+    showChelem,
+    showPetitChelem,
+    showMisere,
+    petitChelemAnnounced,
+    petitChelemUnannounced,
+    petitChelemFailed,
   ] = arr;
   return {
     mode: SCORING_MODES[modeIdx] || 'official',
@@ -120,6 +136,9 @@ function unpackConfig(arr) {
     chelemAnnounced,
     chelemUnannounced,
     chelemFailed,
+    ...(petitChelemAnnounced !== undefined ? { petitChelemAnnounced } : {}),
+    ...(petitChelemUnannounced !== undefined ? { petitChelemUnannounced } : {}),
+    ...(petitChelemFailed !== undefined ? { petitChelemFailed } : {}),
     misereBonus,
     beloteSplit: BELOTE_SPLITS[beloteSplitIdx] || 'role',
     beloteFailMult: beloteFailMult !== 0,
@@ -132,6 +151,11 @@ function unpackConfig(arr) {
     simpleDefWin,
     simpleDefLose,
     autoMort: autoMort === 1,
+    ...(showCalledKing !== undefined ? { showCalledKing: showCalledKing === 1 } : {}),
+    ...(showPoignee !== undefined ? { showPoignee: showPoignee !== 0 } : {}),
+    ...(showChelem !== undefined ? { showChelem: showChelem !== 0 } : {}),
+    ...(showPetitChelem !== undefined ? { showPetitChelem: showPetitChelem === 1 } : {}),
+    ...(showMisere !== undefined ? { showMisere: showMisere === 1 } : {}),
   };
 }
 

@@ -213,7 +213,7 @@ export function openPlayerDealSheet(index, playerId) {
       )
     );
 
-    if (!entry.out && game.cfg.mode !== 'simple' && game.cfg.misereBonus > 0) {
+    if (!entry.out && game.cfg.mode !== 'simple' && game.cfg.showMisere && game.cfg.misereBonus > 0) {
       adjPanel.appendChild(
         checkRow({
           label: t('play.bonus.misere'),

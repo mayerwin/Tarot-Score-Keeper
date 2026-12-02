@@ -12,7 +12,7 @@ import * as storage from './../storage.js';
 import * as store from './../store.js';
 import { sortable } from './../sortable.js';
 import { REPO_URL, VERSION } from './../version.js';
-import { checkRow, heading, hint, panel, pip, scoringPanel, seg } from './../ui.js';
+import { heading, hint, panel, pip, scoringPanel, seg, tableOptionsPanel } from './../ui.js';
 import { openExportSheet, openShareSheet } from './share.js';
 
 function languagePanel() {
@@ -320,16 +320,12 @@ export function renderSettings() {
         onApplyPreset: (presetName) => store.applySimplePreset(presetName),
       })
     );
+    root.appendChild(heading(t('setup.table.title')));
     root.appendChild(
-      panel(
-        checkRow({
-          label: t('setup.table.autoMort'),
-          subtitle: t('setup.table.autoMort.hint'),
-          checked: game.cfg.autoMort,
-          disabled: false,
-          onChange: (v) => store.setConfig('autoMort', v),
-        })
-      )
+      tableOptionsPanel({
+        cfg: game.cfg,
+        onChange: (key, v) => store.setConfig(key, v),
+      })
     );
   }
 

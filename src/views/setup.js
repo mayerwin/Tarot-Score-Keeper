@@ -15,7 +15,7 @@ import * as R from './../roster.js';
 import * as store from './../store.js';
 import { sortable } from './../sortable.js';
 import { autocomplete } from './../suggest.js';
-import { check, checkRow, heading, hint, panel, pip, row, scoringPanel, stepper } from './../ui.js';
+import { check, heading, hint, panel, pip, row, scoringPanel, stepper, tableOptionsPanel } from './../ui.js';
 
 const DEFAULT_SEATS = 4;
 
@@ -36,8 +36,9 @@ function newDraft() {
     color: M.PALETTE[i],
   }));
 
-  const cfg = M.defaultConfig();
-  if (players.length >= 6) cfg.autoMort = true;
+  const savedPrefs = store.state.settings.tablePrefs || {};
+  const cfg = { ...M.defaultConfig(), ...savedPrefs };
+  if (typeof savedPrefs.autoMort !== 'boolean' && players.length >= 6) cfg.autoMort = true;
 
   return {
     name: '',
@@ -50,7 +51,11 @@ function newDraft() {
 }
 
 function ensureDraft() {
-  if (!draft) draft = newDraft();
+  if (!draft) {
+    draft = newDraft();
+  } else if (store.state.settings.tablePrefs) {
+    Object.assign(draft.cfg, store.state.settings.tablePrefs);
+  }
   return draft;
 }
 
@@ -250,32 +255,31 @@ function playersPanel(d) {
 }
 
 function tablePanel(d) {
-  return panel(
-    row(
-      t('setup.table.targetDeals'),
-      t('setup.table.targetDeals.hint'),
-      stepper({
-        value: d.targetDeals,
-        min: 0,
-        max: 100,
-        label: t('setup.table.targetDeals'),
-        format: (v) => (v === 0 ? t('deals.session.open') : formatNumber(v)),
-        onChange: (v) => {
-          d.targetDeals = v;
-          store.render();
-        },
-      })
-    ),
-    checkRow({
-      label: t('setup.table.autoMort'),
-      subtitle: t('setup.table.autoMort.hint'),
-      checked: d.cfg.autoMort,
-      onChange: (v) => {
-        d.cfg.autoMort = v;
-        store.render();
-      },
-    })
-  );
+  return tableOptionsPanel({
+    cfg: d.cfg,
+    leadingRows: [
+      row(
+        t('setup.table.targetDeals'),
+        t('setup.table.targetDeals.hint'),
+        stepper({
+          value: d.targetDeals,
+          min: 0,
+          max: 100,
+          label: t('setup.table.targetDeals'),
+          format: (v) => (v === 0 ? t('deals.session.open') : formatNumber(v)),
+          onChange: (v) => {
+            d.targetDeals = v;
+            store.render();
+          },
+        })
+      ),
+    ],
+    onChange: (key, v) => {
+      d.cfg[key] = v;
+      store.saveTablePrefs({ [key]: v });
+      store.render();
+    },
+  });
 }
 
 export function renderSetup() {
@@ -352,6 +356,8 @@ export function renderSetup() {
             M.normalizeDealers(game);
             M.applyAutoMort(game);
 
+            store.saveTablePrefs(d.cfg);
+            store.saveTablePrefs(d.cfg);
             store.learnPlayers(d.players.map((p) => p.name.trim()).filter(Boolean));
             store.adoptGame(game);
             resetDraft();

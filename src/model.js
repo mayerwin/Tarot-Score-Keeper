@@ -38,6 +38,9 @@ export const CHELEMS = Object.freeze([
   'unannounced_made',
   'announced_failed',
   'defense_made',
+  'petit_announced_made',
+  'petit_unannounced_made',
+  'petit_announced_failed',
 ]);
 
 export const SCORING_MODES = Object.freeze(['official', 'belote', 'simple']);
@@ -158,12 +161,21 @@ export function defaultConfig() {
     chelemAnnounced: 400,
     chelemUnannounced: 200,
     chelemFailed: 200,
+    petitChelemAnnounced: 200,
+    petitChelemUnannounced: 100,
+    petitChelemFailed: 100,
     misereBonus: 10,
     // Simplified (Belote-style)
     beloteSplit: 'role', // 'role' | 'pool' | 'flat'
     beloteFailMult: true,
     // Ultra-simplified (Binary win/loss) — defaults to Optimal FFT Proxy
     ...SIMPLE_PRESETS.optimal,
+    // Table & optional-rule visibility toggles (persisted across New Game & shared in links)
+    showCalledKing: false, // hidden by default
+    showPoignee: true, // official FFT rule -> shown by default
+    showChelem: true, // official FFT rule -> shown by default
+    showPetitChelem: false, // house variant -> hidden by default
+    showMisere: false, // NOT an official FFT rule -> hidden by default
     // Table rule: sit out dealer(s) as "mort" automatically when 6+ players
     autoMort: false,
   };
@@ -489,6 +501,7 @@ export function targetForOudlers(oudlers) {
 }
 
 export function poigneeValue(poignee, cfg) {
+  if (cfg && cfg.showPoignee === false) return 0;
   switch (poignee) {
     case 'simple':
       return cfg.poigneeSimple;
@@ -502,18 +515,64 @@ export function poigneeValue(poignee, cfg) {
 }
 
 export function chelemValue(chelem, cfg) {
+  const grandOn = !cfg || cfg.showChelem !== false;
+  const petitOn = !!(cfg && cfg.showPetitChelem);
   switch (chelem) {
     case 'announced_made':
-      return cfg.chelemAnnounced;
+      return grandOn ? cfg.chelemAnnounced : 0;
     case 'unannounced_made':
-      return cfg.chelemUnannounced;
+      return grandOn ? cfg.chelemUnannounced : 0;
     case 'announced_failed':
-      return -cfg.chelemFailed;
+      return grandOn ? -cfg.chelemFailed : 0;
     case 'defense_made':
-      return -cfg.chelemUnannounced;
+      return grandOn ? -cfg.chelemUnannounced : 0;
+    case 'petit_announced_made':
+      return petitOn ? cfg.petitChelemAnnounced : 0;
+    case 'petit_unannounced_made':
+      return petitOn ? cfg.petitChelemUnannounced : 0;
+    case 'petit_announced_failed':
+      return petitOn ? -cfg.petitChelemFailed : 0;
     default:
       return 0;
   }
+}
+
+/**
+ * Return the Chelem / Petit Chelem choices technically possible for `deal`
+ * given `cfg` and Attack's card points (`takerPoints`).
+ *
+ * Returns `[]` when neither Chelem nor Petit Chelem is enabled or when points
+ * have not yet been entered — keeping the Result UI minimal.
+ */
+export function availableChelems(deal, cfg) {
+  if (!deal || !cfg || deal.passed) return [];
+  const showGrand = cfg.showChelem !== false;
+  const showPetit = cfg.showPetitChelem === true;
+  if (!showGrand && !showPetit) return [];
+
+  const pts = Number.isFinite(deal.takerPoints) ? deal.takerPoints : null;
+  if (pts === null) return [];
+
+  const won = dealAttackWon(deal);
+  const options = [];
+
+  if (showGrand) {
+    if (pts === TOTAL_CARD_POINTS) {
+      options.push('announced_made', 'unannounced_made');
+    } else {
+      options.push('announced_failed');
+      if (pts === 0) options.push('defense_made');
+    }
+  }
+
+  if (showPetit && pts < TOTAL_CARD_POINTS) {
+    if (won === true || (won === null && pts >= 56)) {
+      options.push('petit_announced_made', 'petit_unannounced_made');
+    }
+    options.push('petit_announced_failed');
+  }
+
+  return options.length ? ['none', ...options] : [];
 }
 
 /**
@@ -735,8 +794,8 @@ export function calcDealScores(game, deal, cfg = game.cfg) {
     };
   }
 
-  // Optional Misère house rule (applies in official & belote when misereBonus > 0)
-  if (cfg.mode !== 'simple' && cfg.misereBonus > 0 && active.length > 1) {
+  // Optional Misère house rule (applies in official & belote when showMisere & misereBonus > 0)
+  if (cfg.mode !== 'simple' && cfg.showMisere && cfg.misereBonus > 0 && active.length > 1) {
     for (const id of active) {
       const entry = entryOf(deal, id);
       if (!entry || !entry.misere) continue;
@@ -1133,6 +1192,11 @@ export function sanitizeGame(game) {
   game.cfg.beloteFailMult = !!game.cfg.beloteFailMult;
   game.cfg.simpleScaleByContract = !!game.cfg.simpleScaleByContract;
   game.cfg.simpleScaleSolo = !!game.cfg.simpleScaleSolo;
+  game.cfg.showCalledKing = typeof game.cfg.showCalledKing === 'boolean' ? game.cfg.showCalledKing : cfgDef.showCalledKing;
+  game.cfg.showPoignee = typeof game.cfg.showPoignee === 'boolean' ? game.cfg.showPoignee : cfgDef.showPoignee;
+  game.cfg.showChelem = typeof game.cfg.showChelem === 'boolean' ? game.cfg.showChelem : cfgDef.showChelem;
+  game.cfg.showPetitChelem = typeof game.cfg.showPetitChelem === 'boolean' ? game.cfg.showPetitChelem : cfgDef.showPetitChelem;
+  game.cfg.showMisere = typeof game.cfg.showMisere === 'boolean' ? game.cfg.showMisere : cfgDef.showMisere;
   game.cfg.autoMort = !!game.cfg.autoMort;
 
   const repairInt = (key, lo, hi) => {
@@ -1151,6 +1215,9 @@ export function sanitizeGame(game) {
   repairInt('chelemAnnounced', 0, 1000);
   repairInt('chelemUnannounced', 0, 1000);
   repairInt('chelemFailed', 0, 1000);
+  repairInt('petitChelemAnnounced', 0, 1000);
+  repairInt('petitChelemUnannounced', 0, 1000);
+  repairInt('petitChelemFailed', 0, 1000);
   repairInt('misereBonus', 0, 100);
   repairInt('simpleTakerWin', -20, 20);
   repairInt('simpleTakerLose', -20, 20);

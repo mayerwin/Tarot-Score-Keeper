@@ -5,7 +5,7 @@ const FIVE = ['Ana', 'Ben', 'Cleo', 'Dan', 'Eva'];
 const FOUR = ['Ana', 'Ben', 'Cleo', 'Dan'];
 
 test('full 5-player Appel au Roi deal records exact Official FFT scores and rotates dealer', async ({ page }) => {
-  await seedGame(page, { players: FIVE, targetDeals: 0 });
+  await seedGame(page, { players: FIVE, targetDeals: 0, cfg: { showCalledKing: true } });
 
   // Phase 1: Ana takes Garde, calls King of Hearts
   await page.locator('.takerrow__pick', { hasText: 'Ana' }).click();
@@ -329,5 +329,166 @@ test('Mobile touchscreen tap on points input selects existing value and replaces
   await page.locator('[data-fk="tab:board"]').tap();
   await expect(page.locator('.board__score').first()).toHaveText('216');
 
+  await ctx.close();
+});
+
+test('Contextual Chelem buttons only appear when technically possible and auto-reset when score changes', async ({ page }) => {
+  await seedGame(page, { players: FIVE, targetDeals: 2 });
+
+  // Defaults: Called King picker is hidden by default
+  await expect(page.locator('[data-fk^="king:"]')).toHaveCount(0);
+
+  await page.locator('.takerrow__pick', { hasText: 'Ana' }).click();
+  await page.locator('[data-fk="bid:garde"]').click();
+  await page.locator('[data-fk="lockcontract"]').click();
+
+  // Defaults in Result: Poignée shown (official FFT), Misère hidden (non-FFT), Chelem hidden until points entered
+  await expect(page.locator('[data-fk="poignee:simple"]')).toBeVisible();
+  await expect(page.locator('[data-fk^="misere:"]')).toHaveCount(0);
+  await expect(page.locator('[data-fk^="chelem:"]')).toHaveCount(0);
+
+  await page.locator('[data-fk^="partner:"]', { hasText: 'Ben' }).click();
+  await page.locator('[data-fk="oudler:2"]').click();
+
+  const input = page.locator('[data-fk="ptsinput"]');
+
+  // At 47 pts (< 91, > 0): ONLY None + Announced ✗ (never made, never defense slam)
+  await input.click();
+  await page.keyboard.type('47');
+  await expect(page.locator('[data-fk="chelem:none"]')).toBeVisible();
+  await expect(page.locator('[data-fk="chelem:announced_failed"]')).toBeVisible();
+  await expect(page.locator('[data-fk="chelem:announced_made"]')).toHaveCount(0);
+  await expect(page.locator('[data-fk="chelem:unannounced_made"]')).toHaveCount(0);
+  await expect(page.locator('[data-fk="chelem:defense_made"]')).toHaveCount(0);
+
+  // Typing 91 switches live to ONLY None + Announced ✓ + Unannounced ✓ (never failed, never defense slam)
+  await input.blur();
+  await input.click();
+  await page.keyboard.type('91');
+  await expect(page.locator('[data-fk="chelem:announced_made"]')).toBeVisible();
+  await expect(page.locator('[data-fk="chelem:unannounced_made"]')).toBeVisible();
+  await expect(page.locator('[data-fk="chelem:announced_failed"]')).toHaveCount(0);
+  await expect(page.locator('[data-fk="chelem:defense_made"]')).toHaveCount(0);
+
+  // Select Announced ✓ (+400): (25 + 50)*2 + 400 = 550 -> Ana +1100
+  await page.locator('[data-fk="chelem:announced_made"]').click();
+  await expect(page.locator('#main')).toContainText('+1,100');
+
+  // Changing score back to 47 auto-resets invalid Chelem selection back to None!
+  await input.click();
+  await page.keyboard.type('47');
+  await expect(page.locator('[data-fk="chelem:announced_made"]')).toHaveCount(0);
+  await expect(page.locator('[data-fk="chelem:none"]')).toHaveAttribute('aria-pressed', 'true');
+  // Unit back to (25 + 6)*2 = 62 -> Ana +124
+  await expect(page.locator('#main')).toContainText('+124');
+
+  // Changing score to 0 exposes Defense slam (and Announced ✗), never Attack made
+  await input.blur();
+  await input.click();
+  await page.keyboard.type('0');
+  await expect(page.locator('[data-fk="chelem:defense_made"]')).toBeVisible();
+  await expect(page.locator('[data-fk="chelem:announced_failed"]')).toBeVisible();
+  await expect(page.locator('[data-fk="chelem:announced_made"]')).toHaveCount(0);
+  await expect(page.locator('[data-fk="chelem:unannounced_made"]')).toHaveCount(0);
+});
+
+test('Game visibility options toggle Result & scoring params, persist to New Game, and survive share links', async ({ browser }) => {
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+
+  await seedGame(page, { players: FIVE, targetDeals: 2 });
+
+  // Open Settings from topbar menu
+  await page.locator('.topbar .iconbtn').last().click();
+  await page.locator('.sheet__action', { hasText: 'Settings' }).click();
+
+  // Verify default scoring params (Poignée & Chelem visible, Petit Chelem & Misère hidden)
+  await expect(page.locator('[data-fk="step:cfg:poigneeSimple:+"]')).toBeVisible();
+  await expect(page.locator('[data-fk="step:cfg:chelemAnnounced:+"]')).toBeVisible();
+  await expect(page.locator('[data-fk="step:cfg:petitChelemAnnounced:+"]')).toHaveCount(0);
+  await expect(page.locator('[data-fk="step:cfg:misereBonus:+"]')).toHaveCount(0);
+
+  // Toggle all 5 visibility options away from their defaults (click visible <label class="check">)
+  await page.locator('label.check:has([data-fk="opt:showCalledKing"])').click();
+  await page.locator('label.check:has([data-fk="opt:showPoignee"])').click();
+  await page.locator('label.check:has([data-fk="opt:showChelem"])').click();
+  await page.locator('label.check:has([data-fk="opt:showPetitChelem"])').click();
+  await page.locator('label.check:has([data-fk="opt:showMisere"])').click();
+
+  // Scoring parameters update immediately
+  await expect(page.locator('[data-fk="step:cfg:poigneeSimple:+"]')).toHaveCount(0);
+  await expect(page.locator('[data-fk="step:cfg:chelemAnnounced:+"]')).toHaveCount(0);
+  await expect(page.locator('[data-fk="step:cfg:petitChelemAnnounced:+"]')).toBeVisible();
+  await expect(page.locator('[data-fk="step:cfg:misereBonus:+"]')).toBeVisible();
+
+  // Return to Play: Called King picker is now shown
+  await page.locator('.topbar .iconbtn').first().click();
+  await expect(page.locator('[data-fk="king:hearts"]')).toBeVisible();
+  await page.locator('.takerrow__pick', { hasText: 'Ana' }).click();
+  await page.locator('[data-fk="bid:garde"]').click();
+  await page.locator('[data-fk="king:hearts"]').click();
+  await page.locator('[data-fk="lockcontract"]').click();
+
+  // Result: Poignée hidden, Misère visible, Grand Chelem disabled
+  await expect(page.locator('[data-fk^="poignee:"]')).toHaveCount(0);
+  await expect(page.locator('[data-fk^="misere:"]').first()).toBeVisible();
+
+  await page.locator('[data-fk^="partner:"]', { hasText: 'Ben' }).click();
+  await page.locator('[data-fk="oudler:2"]').click();
+
+  const input = page.locator('[data-fk="ptsinput"]');
+  // At 91 with Grand Chelem OFF & Petit Chelem ON -> no Chelem options
+  await input.fill('91');
+  await expect(page.locator('[data-fk^="chelem:"]')).toHaveCount(0);
+
+  // At 80 (won) -> ONLY Petit Chelem options appear
+  await input.fill('80');
+  await expect(page.locator('[data-fk="chelem:petit_announced_made"]')).toBeVisible();
+  await expect(page.locator('[data-fk="chelem:petit_unannounced_made"]')).toBeVisible();
+  await expect(page.locator('[data-fk="chelem:petit_announced_failed"]')).toBeVisible();
+  await expect(page.locator('[data-fk="chelem:announced_made"]')).toHaveCount(0);
+  await expect(page.locator('[data-fk="chelem:announced_failed"]')).toHaveCount(0);
+
+  // Record with Petit Chelem announced made: (25 + 39)*2 + 200 = 328 -> Ana +656
+  await page.locator('[data-fk="chelem:petit_announced_made"]').click();
+  await page.locator('[data-fk="recorddeal"]').click();
+
+  // Generate share URL for this game before navigating away
+  const shareUrl = await page.evaluate(async () => {
+    const share = await import('/src/share.js');
+    const storage = await import('/src/storage.js');
+    const settings = storage.loadSettings();
+    const game = storage.loadGame(settings.lastGameId);
+    return share.buildShareUrl(game, window.location.origin + '/');
+  });
+
+  // Start a brand-new game (My games -> New game) -> persisted table options are automatically pre-checked!
+  await page.locator('.topbar .iconbtn').last().click();
+  await page.locator('.sheet__action', { hasText: 'My games' }).click();
+  await page.getByRole('button', { name: 'New game' }).click();
+  await expect(page.locator('[data-fk="opt:showCalledKing"]')).toBeChecked();
+  await expect(page.locator('[data-fk="opt:showPoignee"]')).not.toBeChecked();
+  await expect(page.locator('[data-fk="opt:showChelem"]')).not.toBeChecked();
+  await expect(page.locator('[data-fk="opt:showPetitChelem"]')).toBeChecked();
+  await expect(page.locator('[data-fk="opt:showMisere"]')).toBeChecked();
+
+  // Open the Share URL in a completely fresh browser context (no localStorage)
+  const freshCtx = await browser.newContext();
+  const freshPage = await freshCtx.newPage();
+  await freshPage.goto(shareUrl);
+  await freshPage.locator('.sheet__panel .btn--primary').click();
+
+  // Imported game keeps exact Petit Chelem score (+656) AND all 5 visibility flags!
+  await freshPage.locator('[data-fk="tab:board"]').click();
+  await expect(freshPage.locator('.board__score').first()).toHaveText('656');
+  await freshPage.locator('.topbar .iconbtn').last().click();
+  await freshPage.locator('.sheet__action', { hasText: 'Settings' }).click();
+  await expect(freshPage.locator('[data-fk="opt:showCalledKing"]')).toBeChecked();
+  await expect(freshPage.locator('[data-fk="opt:showPoignee"]')).not.toBeChecked();
+  await expect(freshPage.locator('[data-fk="opt:showChelem"]')).not.toBeChecked();
+  await expect(freshPage.locator('[data-fk="opt:showPetitChelem"]')).toBeChecked();
+  await expect(freshPage.locator('[data-fk="opt:showMisere"]')).toBeChecked();
+
+  await freshCtx.close();
   await ctx.close();
 });

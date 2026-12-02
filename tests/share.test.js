@@ -246,3 +246,65 @@ test('a truncated compressed payload does not throw something unexpected', async
   const truncated = payload.slice(0, Math.floor(payload.length * 0.6));
   await assert.rejects(() => decodePayload(truncated));
 });
+
+test('table visibility toggles, Petit Chelem values, and Petit Chelem outcomes survive share links', async () => {
+  const game = M.createGame({
+    name: 'Variante maison',
+    players: [{ name: 'A' }, { name: 'B' }, { name: 'C' }, { name: 'D' }, { name: 'E' }],
+    targetDeals: 2,
+    cfg: {
+      mode: 'official',
+      showCalledKing: true,
+      showPoignee: false,
+      showChelem: false,
+      showPetitChelem: true,
+      showMisere: true,
+      petitChelemAnnounced: 250,
+      petitChelemUnannounced: 125,
+      petitChelemFailed: 150,
+    },
+  });
+  const [a, b] = game.players.map((p) => p.id);
+  game.deals[0].takerId = a;
+  game.deals[0].partnerId = b;
+  game.deals[0].bid = 'garde';
+  game.deals[0].calledKing = 'hearts';
+  game.deals[0].oudlers = 2;
+  game.deals[0].takerPoints = 82;
+  game.deals[0].chelem = 'petit_announced_made';
+  game.deals[0].entries[b].misere = true;
+  game.deals[0].phase = M.PHASE.DONE;
+  game.deals[0].recorded = true;
+
+  const restored = await decodePayload(await encodeGame(game));
+  assert.equal(restored.cfg.showCalledKing, true);
+  assert.equal(restored.cfg.showPoignee, false);
+  assert.equal(restored.cfg.showChelem, false);
+  assert.equal(restored.cfg.showPetitChelem, true);
+  assert.equal(restored.cfg.showMisere, true);
+  assert.equal(restored.cfg.petitChelemAnnounced, 250);
+  assert.equal(restored.cfg.petitChelemUnannounced, 125);
+  assert.equal(restored.cfg.petitChelemFailed, 150);
+  assert.equal(restored.deals[0].chelem, 'petit_announced_made');
+  assert.deepEqual(
+    M.standings(restored).map((r) => [r.name, r.score]),
+    M.standings(game).map((r) => [r.name, r.score])
+  );
+});
+
+test('legacy 25-element share payloads unpack cleanly with official defaults', async () => {
+  const game = playedGame({ players: 4, deals: 2 });
+  const packed = packGame(game);
+  // Trim packed config back to the original 25 elements (pre-visibility-toggles)
+  packed[5] = packed[5].slice(0, 25);
+  const legacyPayload = `B${bytesToBase64Url(new TextEncoder().encode(JSON.stringify(packed)))}`;
+  const restored = await decodePayload(legacyPayload);
+  assert.equal(restored.cfg.showCalledKing, false);
+  assert.equal(restored.cfg.showPoignee, true);
+  assert.equal(restored.cfg.showChelem, true);
+  assert.equal(restored.cfg.showPetitChelem, false);
+  assert.equal(restored.cfg.showMisere, false);
+  assert.equal(restored.cfg.petitChelemAnnounced, 200);
+  assert.equal(restored.cfg.petitChelemUnannounced, 100);
+  assert.equal(restored.cfg.petitChelemFailed, 100);
+});

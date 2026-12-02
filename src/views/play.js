@@ -151,7 +151,7 @@ function contractStatus(game, deal) {
 
   const taker = M.playerById(game, deal.takerId);
   const kingNote =
-    M.dealHasPartnerRole(game, deal) && deal.calledKing
+    game.cfg.showCalledKing && M.dealHasPartnerRole(game, deal) && deal.calledKing
       ? deal.calledKing === 'self'
         ? ` · ${t('play.alone')}`
         : ` · ${SUIT_GLYPH[deal.calledKing]} ${t(`suit.${deal.calledKing}`)}`
@@ -291,8 +291,8 @@ function renderContractPhase(game, deal, dealIndex, running) {
   }
   fragNodes.push(panel(el('div', { class: 'panel__pad' }, el('div', { class: 'picker__label', text: t('play.contract.bidTitle') }), bidGrid)));
 
-  /* ---- Optional Called King reminder (5+ active players) ---- */
-  if (needsPartner) {
+  /* ---- Optional Called King reminder (5+ active players, when enabled in options) ---- */
+  if (needsPartner && game.cfg.showCalledKing) {
     const kingRow = el('div', { class: 'picker', role: 'group', 'aria-label': t('play.contract.kingTitle') });
     for (const suit of M.KING_SUITS) {
       const isRed = suit === 'hearts' || suit === 'diamonds';
@@ -827,73 +827,96 @@ function bonusesCard(game, deal, dealIndex) {
   const active = M.activePlayerIds(game, deal);
   const [sT, dT, tT] = M.poigneeThresholds(active.length);
   const petitPts = formatNumber(game.cfg.petitBonus);
+  const children = [];
 
-  const petitBlock = el(
-    'div',
-    { class: 'panel__pad' },
-    el('div', { class: 'picker__label', text: `${t('play.bonus.petit')} (+${petitPts})` }),
+  children.push(
     el(
       'div',
-      { class: 'seg seg--block', role: 'group', 'aria-label': t('play.bonus.petit') },
-      ...M.PETIT_SIDES.map((side) =>
-        el('button', {
-          type: 'button',
-          text: side === 'none' ? t('play.bonus.petit.none') : `${t(`play.bonus.petit.${side}`)} +${petitPts}`,
-          'aria-pressed': String(deal.petit === side),
-          dataset: { fk: `petit:${side}` },
-          onClick: () => store.setPetit(side),
-        })
-      )
-    ),
-    el('p', { class: 'hint spaced--sm', text: t('play.bonus.petit.hint') })
-  );
-
-  const poigneeBlock = el(
-    'div',
-    { class: 'panel__pad panel__pad--border' },
-    el('div', { class: 'picker__label', text: t('play.bonus.poignee') }),
-    el(
-      'div',
-      { class: 'seg seg--block', role: 'group', 'aria-label': t('play.bonus.poignee') },
-      ...[
-        { v: 'none', l: t('play.bonus.none') },
-        { v: 'simple', l: `${t('play.bonus.poignee.simple')} (${sT})` },
-        { v: 'double', l: `${t('play.bonus.poignee.double')} (${dT})` },
-        { v: 'triple', l: `${t('play.bonus.poignee.triple')} (${tT})` },
-      ].map((opt) =>
-        el('button', {
-          type: 'button',
-          text: opt.l,
-          'aria-pressed': String(deal.poignee === opt.v),
-          dataset: { fk: `poignee:${opt.v}` },
-          onClick: () => store.setPoignee(opt.v),
-        })
-      )
+      { class: 'panel__pad' },
+      el('div', { class: 'picker__label', text: `${t('play.bonus.petit')} (+${petitPts})` }),
+      el(
+        'div',
+        { class: 'seg seg--block', role: 'group', 'aria-label': t('play.bonus.petit') },
+        ...M.PETIT_SIDES.map((side) =>
+          el('button', {
+            type: 'button',
+            text: side === 'none' ? t('play.bonus.petit.none') : `${t(`play.bonus.petit.${side}`)} +${petitPts}`,
+            'aria-pressed': String(deal.petit === side),
+            dataset: { fk: `petit:${side}` },
+            onClick: () => store.setPetit(side),
+          })
+        )
+      ),
+      el('p', { class: 'hint spaced--sm', text: t('play.bonus.petit.hint') })
     )
   );
 
-  const chelemBlock = el(
-    'div',
-    { class: 'panel__pad panel__pad--border' },
-    el('div', { class: 'picker__label', text: t('play.bonus.chelem') }),
-    el(
-      'div',
-      { class: 'picker', role: 'group', 'aria-label': t('play.bonus.chelem') },
-      ...M.CHELEMS.map((c) =>
-        el('button', {
-          type: 'button',
-          text: t(`play.bonus.chelem.${c}`),
-          'aria-pressed': String(deal.chelem === c),
-          dataset: { fk: `chelem:${c}` },
-          onClick: () => store.setChelem(c),
-        })
+  if (game.cfg.showPoignee !== false) {
+    children.push(
+      el(
+        'div',
+        { class: 'panel__pad panel__pad--border' },
+        el('div', { class: 'picker__label', text: t('play.bonus.poignee') }),
+        el(
+          'div',
+          { class: 'seg seg--block', role: 'group', 'aria-label': t('play.bonus.poignee') },
+          ...[
+            { v: 'none', l: t('play.bonus.none') },
+            { v: 'simple', l: `${t('play.bonus.poignee.simple')} (${sT})` },
+            { v: 'double', l: `${t('play.bonus.poignee.double')} (${dT})` },
+            { v: 'triple', l: `${t('play.bonus.poignee.triple')} (${tT})` },
+          ].map((opt) =>
+            el('button', {
+              type: 'button',
+              text: opt.l,
+              'aria-pressed': String(deal.poignee === opt.v),
+              dataset: { fk: `poignee:${opt.v}` },
+              onClick: () => store.setPoignee(opt.v),
+            })
+          )
+        )
       )
-    )
-  );
+    );
+  }
 
-  const children = [petitBlock, poigneeBlock, chelemBlock];
+  const chelemOpts = M.availableChelems(deal, game.cfg);
+  if (chelemOpts.length > 0) {
+    const hasGrandOpt = chelemOpts.some((c) => c !== 'none' && !c.startsWith('petit_'));
+    const hasPetitOpt = chelemOpts.some((c) => c.startsWith('petit_'));
+    const chelemTitle =
+      hasGrandOpt && hasPetitOpt
+        ? `${t('play.bonus.chelem')} / ${t('play.bonus.petitChelem')}`
+        : hasPetitOpt
+          ? t('play.bonus.petitChelem')
+          : t('play.bonus.chelem');
+    const selectedChelem = chelemOpts.includes(deal.chelem) ? deal.chelem : 'none';
+    children.push(
+      el(
+        'div',
+        { class: 'panel__pad panel__pad--border' },
+        el('div', { class: 'picker__label', text: chelemTitle }),
+        el(
+          'div',
+          {
+            class: chelemOpts.length <= 3 ? 'seg seg--block' : 'picker',
+            role: 'group',
+            'aria-label': chelemTitle,
+          },
+          ...chelemOpts.map((c) =>
+            el('button', {
+              type: 'button',
+              text: t(`play.bonus.chelem.${c}`),
+              'aria-pressed': String(selectedChelem === c),
+              dataset: { fk: `chelem:${c}` },
+              onClick: () => store.setChelem(c),
+            })
+          )
+        )
+      )
+    );
+  }
 
-  if (game.cfg.misereBonus > 0) {
+  if (game.cfg.showMisere && game.cfg.misereBonus > 0) {
     children.push(
       el(
         'div',
@@ -948,7 +971,7 @@ function buildPreviewLedger(game, deal, dealIndex, running, needsPartner) {
 
     const marks = el('span', { class: 'entry__marks' });
     if (entry.adj) marks.appendChild(badge('lead', null, formatSigned(entry.adj), t('play.adjust')));
-    if (entry.misere && game.cfg.misereBonus > 0 && game.cfg.mode !== 'simple') {
+    if (entry.misere && game.cfg.showMisere && game.cfg.misereBonus > 0 && game.cfg.mode !== 'simple') {
       marks.appendChild(badge('bid', null, t('play.bonus.misereShort')));
     }
     if (entry.out) {
@@ -1003,6 +1026,7 @@ function renderResultPhase(game, deal, dealIndex, running) {
 
   let winChip = null;
   let loseChip = null;
+  let bonusesNode = isSimple ? null : bonusesCard(game, deal, dealIndex);
   let previewNode = buildPreviewLedger(game, deal, dealIndex, running, needsPartner);
   const st = M.resultState(game, deal);
   const recordBtn = el(
@@ -1028,6 +1052,12 @@ function renderResultPhase(game, deal, dealIndex, running) {
     statusNode.replaceWith(nextStatus);
     statusNode = nextStatus;
 
+    if (bonusesNode) {
+      const nextBonuses = bonusesCard(game, deal, dealIndex);
+      bonusesNode.replaceWith(nextBonuses);
+      bonusesNode = nextBonuses;
+    }
+
     const nextPreview = buildPreviewLedger(game, deal, dealIndex, running, needsPartner);
     previewNode.replaceWith(nextPreview);
     previewNode = nextPreview;
@@ -1047,7 +1077,7 @@ function renderResultPhase(game, deal, dealIndex, running) {
   if (needsPartner) {
     const taker = M.playerById(game, deal.takerId);
     const kingNote =
-      deal.calledKing && deal.calledKing !== 'self'
+      game.cfg.showCalledKing && deal.calledKing && deal.calledKing !== 'self'
         ? ` · ${SUIT_GLYPH[deal.calledKing]} ${t(`suit.${deal.calledKing}`)}`
         : '';
 
@@ -1164,7 +1194,7 @@ function renderResultPhase(game, deal, dealIndex, running) {
     }
   } else {
     fragNodes.push(pointsEntryCard(game, deal, onLiveUpdate));
-    fragNodes.push(bonusesCard(game, deal, dealIndex));
+    fragNodes.push(bonusesNode);
   }
 
   /* ---- Live Score Preview Ledger ---- */
