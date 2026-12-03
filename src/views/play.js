@@ -663,14 +663,20 @@ function pointsEntryCard(game, deal, onLiveUpdate = () => {}) {
     if (trailEl) trailEl.hidden = true;
   };
 
+  const syncSliderVisual = (sideVal) => {
+    const visual = sideVal !== null ? sideVal : sideTarget !== null ? sideTarget : 45.5;
+    const pct = `${((100 * visual) / M.TOTAL_CARD_POINTS).toFixed(2)}%`;
+    slider.value = String(visual);
+    sliderTrack.style.setProperty('--pct', pct);
+    sliderBubbleVal.textContent = formatNumber(visual);
+  };
+
   const applySilentSideValue = (sideVal, { syncInput = false } = {}) => {
     const clean = sideVal === null ? null : M.roundHalf(sideVal);
     const attVal = clean === null ? null : side === 'attack' ? clean : M.TOTAL_CARD_POINTS - clean;
     store.setTakerPoints(attVal, { silent: true });
 
-    const visualSlider = clean !== null ? clean : sideTarget !== null ? sideTarget : 45.5;
-    slider.value = String(visualSlider);
-    slider.style.setProperty('--pct', `${((100 * visualSlider) / M.TOTAL_CARD_POINTS).toFixed(2)}%`);
+    syncSliderVisual(clean);
     if (syncInput) {
       numInput.removeAttribute('aria-invalid');
       numInput.value = clean !== null ? formatNumber(clean) : '';
@@ -680,29 +686,32 @@ function pointsEntryCard(game, deal, onLiveUpdate = () => {}) {
     onLiveUpdate();
   };
 
-  // Touch-scroll guard: on phones, starting a vertical page scroll with a thumb
-  // over the wide range track must never accidentally jump the slider and
-  // replace the user's typed points!
-  let touchGuard = null;
-
-  const restoreSliderVisual = (sideVal) => {
-    const visual = sideVal !== null ? sideVal : sideTarget !== null ? sideTarget : 45.5;
-    slider.value = String(visual);
-    slider.style.setProperty('--pct', `${((100 * visual) / M.TOTAL_CARD_POINTS).toFixed(2)}%`);
+  const nudgeSide = (delta) => {
+    freshFocusValue = null;
+    clearTapHistoryUI();
+    const cur = currentShownVal();
+    const base = cur !== null ? cur : sideTarget !== null ? sideTarget : 45.5;
+    const next = M.roundHalf(base + delta);
+    if (next === null) return;
+    applySilentSideValue(next, { syncInput: true });
   };
+
+  // Hidden/accessible native range kept in sync for keyboard & screen-reader users
+  // (plus programmatic input/change events), while touch & mouse drag our custom
+  // full-width precision scrubber with floating bubble and 4× vertical fine gearing!
+  let touchGuard = null;
 
   const applySliderReading = (rawVal) => {
     const v = M.roundHalf(Number(rawVal));
     if (v === null) return;
     if (touchGuard) {
       if (touchGuard.locked === 'scroll') {
-        restoreSliderVisual(touchGuard.prevSide);
+        syncSliderVisual(touchGuard.prevSide);
         return;
       }
       if (touchGuard.locked === 'pending') {
-        // Hold off applying until touchmove confirms horizontal drag or touchend confirms a clean tap.
         touchGuard.pendingVal = v;
-        restoreSliderVisual(touchGuard.prevSide);
+        syncSliderVisual(touchGuard.prevSide);
         return;
       }
     }
@@ -712,19 +721,19 @@ function pointsEntryCard(game, deal, onLiveUpdate = () => {}) {
   };
 
   const slider = el('input', {
-    class: 'ptslider__range',
+    class: 'ptslider__native',
     type: 'range',
     min: 0,
     max: M.TOTAL_CARD_POINTS,
     step: 0.5,
     value: String(sliderVal),
-    style: { '--pct': `${sliderPct.toFixed(2)}%` },
     'aria-label': t('play.result.sliderLabel', { side: t(`play.result.side.${side}`) }),
     dataset: { fk: 'ptsslider' },
     onInput: (event) => applySliderReading(event.target.value),
     onChange: (event) => applySliderReading(event.target.value),
   });
 
+  // Keep touch-scroll guard on native range too in case programmatic touch events hit it
   slider.addEventListener(
     'touchstart',
     (event) => {
@@ -743,7 +752,6 @@ function pointsEntryCard(game, deal, onLiveUpdate = () => {}) {
     },
     { passive: true }
   );
-
   slider.addEventListener(
     'touchmove',
     (event) => {
@@ -755,7 +763,7 @@ function pointsEntryCard(game, deal, onLiveUpdate = () => {}) {
         if (dy > 8 && dy > dx) {
           touchGuard.locked = 'scroll';
           touchGuard.pendingVal = null;
-          restoreSliderVisual(touchGuard.prevSide);
+          syncSliderVisual(touchGuard.prevSide);
         } else if (dx > 8 && dx >= dy) {
           touchGuard.locked = 'drag';
           const v = touchGuard.pendingVal !== null ? touchGuard.pendingVal : M.roundHalf(Number(slider.value));
@@ -770,7 +778,6 @@ function pointsEntryCard(game, deal, onLiveUpdate = () => {}) {
     },
     { passive: true }
   );
-
   slider.addEventListener(
     'touchend',
     () => {
@@ -782,22 +789,170 @@ function pointsEntryCard(game, deal, onLiveUpdate = () => {}) {
         clearTapHistoryUI();
         applySilentSideValue(guard.pendingVal, { syncInput: true });
       } else if (guard.locked === 'scroll') {
-        restoreSliderVisual(guard.prevSide);
+        syncSliderVisual(guard.prevSide);
       }
     },
     { passive: true }
   );
-
   slider.addEventListener(
     'touchcancel',
     () => {
       if (!touchGuard) return;
       const prev = touchGuard.prevSide;
       touchGuard = null;
-      restoreSliderVisual(prev);
+      syncSliderVisual(prev);
     },
     { passive: true }
   );
+
+  const sliderBubbleVal = el('strong', { text: formatNumber(sliderVal) });
+  const sliderBubbleGear = el('small', { class: 'ptslider__gear', text: t('play.result.sliderPrecision') });
+  const sliderBubble = el('div', { class: 'ptslider__bubble', 'aria-hidden': 'true' }, sliderBubbleVal, sliderBubbleGear);
+  const sliderThumb = el('span', { class: 'ptslider__thumb', 'aria-hidden': 'true' });
+
+  const sliderTrack = el(
+    'div',
+    {
+      class: 'ptslider__track',
+      style: { '--pct': `${sliderPct.toFixed(2)}%` },
+      dataset: { fk: 'ptstrack' },
+    },
+    el('span', { class: 'ptslider__rail', 'aria-hidden': 'true' }, el('span', { class: 'ptslider__fill' })),
+    sideTarget !== null
+      ? el('span', {
+          class: 'ptslider__mark',
+          style: { left: `${((100 * sideTarget) / M.TOTAL_CARD_POINTS).toFixed(2)}%` },
+          'aria-hidden': 'true',
+        })
+      : null,
+    sliderThumb,
+    sliderBubble,
+    slider
+  );
+
+  /* ---- Custom Pointer-Events Precision Scrubber (zero liftoff jitter + 4× vertical fine gear) ---- */
+  let scrub = null;
+
+  const valueFromClientX = (clientX, rect) => {
+    const ratio = rect.width > 0 ? M.clamp((clientX - rect.left) / rect.width, 0, 1) : 0.5;
+    return M.roundHalf(ratio * M.TOTAL_CARD_POINTS);
+  };
+
+  const commitScrubVal = (nextVal) => {
+    if (nextVal === null) return;
+    if (scrub && sideTarget !== null && scrub.lastVal !== null) {
+      const crossed = (scrub.lastVal < sideTarget && nextVal >= sideTarget) || (scrub.lastVal >= sideTarget && nextVal < sideTarget);
+      if (crossed && navigator.vibrate) {
+        try {
+          navigator.vibrate(4);
+        } catch {
+          // Haptics optional
+        }
+      }
+    }
+    if (scrub) scrub.lastVal = nextVal;
+    freshFocusValue = null;
+    clearTapHistoryUI();
+    applySilentSideValue(nextVal, { syncInput: true });
+  };
+
+  sliderTrack.addEventListener('pointerdown', (event) => {
+    if (event.button !== undefined && event.button !== 0 && event.pointerType === 'mouse') return;
+    const rect = sliderTrack.getBoundingClientRect();
+    const curVal = currentShownVal() !== null ? currentShownVal() : sliderVal;
+    const thumbX = rect.left + (curVal / M.TOTAL_CARD_POINTS) * rect.width;
+    const nearThumb = Math.abs(event.clientX - thumbX) <= 32;
+    const isTouch = event.pointerType === 'touch';
+
+    scrub = {
+      pointerId: event.pointerId,
+      rect,
+      startX: event.clientX,
+      startY: event.clientY,
+      anchorX: event.clientX,
+      anchorVal: nearThumb ? curVal : valueFromClientX(event.clientX, rect),
+      lastVal: curVal,
+      fine: false,
+      mode: !isTouch || nearThumb ? 'drag' : 'pending',
+    };
+
+    if (scrub.mode === 'drag') {
+      try {
+        sliderTrack.setPointerCapture(event.pointerId);
+      } catch {
+        // Ignore if capture unsupported
+      }
+      sliderTrack.classList.add('is-dragging');
+      if (!nearThumb) {
+        commitScrubVal(scrub.anchorVal);
+      } else {
+        syncSliderVisual(curVal);
+      }
+    }
+  });
+
+  sliderTrack.addEventListener('pointermove', (event) => {
+    if (!scrub || event.pointerId !== scrub.pointerId) return;
+    const dx = Math.abs(event.clientX - scrub.startX);
+    const dy = Math.abs(event.clientY - scrub.startY);
+
+    if (scrub.mode === 'pending') {
+      if (dy > 8 && dy > dx) {
+        scrub = null; // Yield cleanly to vertical page scrolling
+        return;
+      }
+      if (dx > 8 && dx >= dy) {
+        scrub.mode = 'drag';
+        scrub.anchorX = event.clientX;
+        scrub.anchorVal = valueFromClientX(event.clientX, scrub.rect);
+        try {
+          sliderTrack.setPointerCapture(event.pointerId);
+        } catch {
+          // Ignore
+        }
+        sliderTrack.classList.add('is-dragging');
+        commitScrubVal(scrub.anchorVal);
+      }
+      return;
+    }
+
+    const wantFine = dy > 26;
+    if (wantFine !== scrub.fine) {
+      // Seamless gear switch: re-anchor at current value so there is ZERO jump!
+      scrub.fine = wantFine;
+      scrub.anchorX = event.clientX;
+      scrub.anchorVal = scrub.lastVal !== null ? scrub.lastVal : currentShownVal() ?? sliderVal;
+      sliderTrack.classList.toggle('is-fine', wantFine);
+    }
+
+    const gear = scrub.fine ? 0.25 : 1;
+    const deltaPts = scrub.rect.width > 0 ? ((event.clientX - scrub.anchorX) / scrub.rect.width) * M.TOTAL_CARD_POINTS * gear : 0;
+    const nextVal = M.roundHalf(scrub.anchorVal + deltaPts);
+    if (nextVal !== scrub.lastVal) {
+      commitScrubVal(nextVal);
+    }
+  });
+
+  const endScrub = (event, cancelled = false) => {
+    if (!scrub || event.pointerId !== scrub.pointerId) return;
+    const finished = scrub;
+    scrub = null;
+    sliderTrack.classList.remove('is-dragging', 'is-fine');
+    try {
+      if (sliderTrack.hasPointerCapture(event.pointerId)) {
+        sliderTrack.releasePointerCapture(event.pointerId);
+      }
+    } catch {
+      // Ignore
+    }
+    // Clean stationary tap on the track (no scroll, no drag) sets that point directly
+    if (!cancelled && finished.mode === 'pending') {
+      commitScrubVal(finished.anchorVal);
+    }
+  };
+
+  sliderTrack.addEventListener('pointerup', (e) => endScrub(e, false));
+  sliderTrack.addEventListener('pointercancel', (e) => endScrub(e, true));
 
   const selectInputAll = (input) => {
     if (document.activeElement !== input || !input.value) return;
@@ -935,14 +1090,7 @@ function pointsEntryCard(game, deal, onLiveUpdate = () => {}) {
   const sliderWrap = el(
     'div',
     { class: 'ptslider' },
-    slider,
-    sideTarget !== null
-      ? el('span', {
-          class: 'ptslider__mark',
-          style: { left: `${((100 * sideTarget) / M.TOTAL_CARD_POINTS).toFixed(2)}%` },
-          'aria-hidden': 'true',
-        })
-      : null,
+    sliderTrack,
     el(
       'div',
       { class: 'ptslider__scale', 'aria-hidden': 'true' },
@@ -951,7 +1099,28 @@ function pointsEntryCard(game, deal, onLiveUpdate = () => {}) {
         ? el('span', { class: 'ptslider__targetlbl', text: `${t('play.result.need')} ${formatNumber(sideTarget)}` })
         : el('span', { text: formatNumber(45.5) }),
       el('span', { text: formatNumber(M.TOTAL_CARD_POINTS) })
-    )
+    ),
+    el('p', { class: 'hint ptslider__hint', text: t('play.result.sliderHint') })
+  );
+
+  const nudgeBtn = (delta, label) =>
+    el('button', {
+      type: 'button',
+      class: 'ptsnudge',
+      dataset: { fk: `nudge:${delta}` },
+      'aria-label': `${t(`play.result.side.${side}`)} ${label}`,
+      text: label,
+      onClick: () => nudgeSide(delta),
+    });
+
+  const ptsBar = el(
+    'div',
+    { class: 'ptsbar' },
+    nudgeBtn(-1, `−${formatNumber(1)}`),
+    nudgeBtn(-0.5, `−${formatNumber(0.5)}`),
+    numInput,
+    nudgeBtn(0.5, `+${formatNumber(0.5)}`),
+    nudgeBtn(1, `+${formatNumber(1)}`)
   );
 
   /* ---- Ultra-simple pair-counting tap pad (+0.5, +1, +2, +3, +4, +5) + Undo / Reset ---- */
@@ -1041,7 +1210,8 @@ function pointsEntryCard(game, deal, onLiveUpdate = () => {}) {
       { class: 'panel__pad panel__pad--border' },
       el('div', { class: 'picker__label', text: t('play.result.cardPoints') }),
       splitBar,
-      el('div', { class: 'ptsbar' }, numInput, sliderWrap),
+      ptsBar,
+      sliderWrap,
       tapHeader,
       tapGrid,
       trailEl
@@ -1142,33 +1312,66 @@ function bonusesCard(game, deal, dealIndex) {
     );
   }
 
-  if (game.cfg.showMisere && game.cfg.misereBonus > 0) {
-    children.push(
-      el(
-        'div',
-        { class: 'panel__pad panel__pad--border' },
-        el('div', { class: 'picker__label', text: `${t('play.bonus.misere')} (+${formatNumber(game.cfg.misereBonus)})` }),
+  if (game.cfg.showMisere) {
+    const tagKey = game.cfg.misereMode === 'flat' ? 'play.bonus.misere.tagFlat' : 'play.bonus.misere.tagPerOpp';
+    if (game.cfg.misereBonus > 0) {
+      const tag = t(tagKey, { n: formatNumber(game.cfg.misereBonus) });
+      children.push(
         el(
           'div',
-          { class: 'picker', role: 'group', 'aria-label': t('play.bonus.misere') },
-          ...active.map((pid) => {
-            const p = M.playerById(game, pid);
-            const on = !!(deal.entries[pid] && deal.entries[pid].misere);
-            return el(
-              'button',
-              {
-                type: 'button',
-                'aria-pressed': String(on),
-                dataset: { fk: `misere:${pid}` },
-                onClick: () => store.setMisere(dealIndex, pid, !on),
-              },
-              el('span', { class: 'dot', style: { background: p.color } }),
-              el('span', { text: p.name })
-            );
-          })
+          { class: 'panel__pad panel__pad--border' },
+          el('div', { class: 'picker__label', text: `${t('play.bonus.misere')} (${tag})` }),
+          el(
+            'div',
+            { class: 'picker', role: 'group', 'aria-label': t('play.bonus.misere') },
+            ...active.map((pid) => {
+              const p = M.playerById(game, pid);
+              const on = !!(deal.entries[pid] && deal.entries[pid].misere);
+              return el(
+                'button',
+                {
+                  type: 'button',
+                  'aria-pressed': String(on),
+                  dataset: { fk: `misere:${pid}` },
+                  onClick: () => store.setMisere(dealIndex, pid, !on),
+                },
+                el('span', { class: 'dot', style: { background: p.color } }),
+                el('span', { text: p.name })
+              );
+            })
+          )
         )
-      )
-    );
+      );
+    }
+    if (game.cfg.misereTetesBonus > 0) {
+      const tag = t(tagKey, { n: formatNumber(game.cfg.misereTetesBonus) });
+      children.push(
+        el(
+          'div',
+          { class: 'panel__pad panel__pad--border' },
+          el('div', { class: 'picker__label', text: `${t('play.bonus.misereTetes')} (${tag})` }),
+          el(
+            'div',
+            { class: 'picker', role: 'group', 'aria-label': t('play.bonus.misereTetes') },
+            ...active.map((pid) => {
+              const p = M.playerById(game, pid);
+              const on = !!(deal.entries[pid] && deal.entries[pid].misereTetes);
+              return el(
+                'button',
+                {
+                  type: 'button',
+                  'aria-pressed': String(on),
+                  dataset: { fk: `miseretetes:${pid}` },
+                  onClick: () => store.setMisereTetes(dealIndex, pid, !on),
+                },
+                el('span', { class: 'dot', style: { background: p.color } }),
+                el('span', { text: p.name })
+              );
+            })
+          )
+        )
+      );
+    }
   }
 
   return panel(...children);
@@ -1199,6 +1402,9 @@ function buildPreviewLedger(game, deal, dealIndex, running, needsPartner) {
     if (entry.adj) marks.appendChild(badge('lead', null, formatSigned(entry.adj), t('play.adjust')));
     if (entry.misere && game.cfg.showMisere && game.cfg.misereBonus > 0 && game.cfg.mode !== 'simple') {
       marks.appendChild(badge('bid', null, t('play.bonus.misereShort')));
+    }
+    if (entry.misereTetes && game.cfg.showMisere && game.cfg.misereTetesBonus > 0 && game.cfg.mode !== 'simple') {
+      marks.appendChild(badge('bid', null, t('play.bonus.misereTetesShort')));
     }
     if (entry.out) {
       marks.appendChild(badge('out', null, t('board.absent')));

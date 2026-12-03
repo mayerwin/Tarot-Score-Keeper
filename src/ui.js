@@ -377,6 +377,43 @@ export function scoringPanel({ cfg, playerCount = 5, locked = false, onChange, o
   }
   wrap.appendChild(methodsBox);
 
+  const misereConfigRows = () => [
+    row(
+      t('scoring.param.misereMode'),
+      t(`scoring.param.misereMode.${cfg.misereMode || 'per_opponent'}.hint`),
+      seg({
+        block: true,
+        label: t('scoring.param.misereMode'),
+        disabled: locked,
+        value: cfg.misereMode || 'per_opponent',
+        onChange: (v) => onChange('misereMode', v),
+        options: [
+          { value: 'per_opponent', label: t('scoring.param.misereMode.per_opponent') },
+          { value: 'flat', label: t('scoring.param.misereMode.flat') },
+        ],
+      }),
+      { stack: true }
+    ),
+    numberRow(
+      'misereBonus',
+      t('scoring.param.misere'),
+      t('scoring.param.misere.hint'),
+      0,
+      100,
+      (v) => (v === 0 ? t('scoring.param.off') : formatNumber(v)),
+      5
+    ),
+    numberRow(
+      'misereTetesBonus',
+      t('scoring.param.misereTetes'),
+      t('scoring.param.misereTetes.hint'),
+      0,
+      100,
+      (v) => (v === 0 ? t('scoring.param.off') : formatNumber(v)),
+      5
+    ),
+  ];
+
   /* ---- 2. Method-specific editable parameters ---- */
   if (mode === 'official') {
     const officialRows = [
@@ -414,11 +451,7 @@ export function scoringPanel({ cfg, playerCount = 5, locked = false, onChange, o
       );
     }
     if (cfg.showMisere) {
-      officialRows.push(
-        numberRow('misereBonus', t('scoring.param.misere'), t('scoring.param.misere.hint'), 0, 100, (v) =>
-          v === 0 ? t('scoring.param.off') : formatNumber(v), 5
-        )
-      );
+      officialRows.push(...misereConfigRows());
     }
     wrap.appendChild(panel(...officialRows));
   } else if (mode === 'belote') {
@@ -480,11 +513,7 @@ export function scoringPanel({ cfg, playerCount = 5, locked = false, onChange, o
       );
     }
     if (cfg.showMisere) {
-      beloteRows.push(
-        numberRow('misereBonus', t('scoring.param.misere'), t('scoring.param.misere.hint'), 0, 100, (v) =>
-          v === 0 ? t('scoring.param.off') : formatNumber(v), 5
-        )
-      );
+      beloteRows.push(...misereConfigRows());
     }
     wrap.appendChild(panel(...beloteRows));
   } else {

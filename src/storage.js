@@ -222,6 +222,15 @@ export function loadSettings() {
     for (const k of BOOL_PREFS) {
       if (typeof s.tablePrefs[k] === 'boolean') cleanPrefs[k] = s.tablePrefs[k];
     }
+    if (s.tablePrefs.misereMode === 'per_opponent' || s.tablePrefs.misereMode === 'flat') {
+      cleanPrefs.misereMode = s.tablePrefs.misereMode;
+    }
+    for (const k of ['misereBonus', 'misereTetesBonus']) {
+      const v = s.tablePrefs[k];
+      if (typeof v === 'number' && Number.isFinite(v)) {
+        cleanPrefs[k] = Math.min(100, Math.max(0, Math.round(v)));
+      }
+    }
   }
   s.tablePrefs = cleanPrefs;
   return s;

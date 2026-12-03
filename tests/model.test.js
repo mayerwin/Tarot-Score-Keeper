@@ -540,3 +540,40 @@ test('5-player failed Garde with Defense Petit au bout scores exactly -160 / -80
   assert.equal(M.takerStats(g, e).taken, 1);
   assert.equal(M.standings(g).find((row) => row.id === e).score, -160);
 });
+
+test('Flexible Misère supports Misère d’atouts, Misère de têtes, custom amounts (10/20), and per_opponent vs flat payout', () => {
+  const g = makeGame(5, {
+    showMisere: true,
+    misereMode: 'per_opponent',
+    misereBonus: 20,
+    misereTetesBonus: 10,
+  });
+  const [a, b, c, d, e] = g.players.map((p) => p.id);
+  // Garde (x2), 2 oudlers (41), 60.5 pts (+20) -> unit = 90 -> a +180, b +90, c/d/e -90
+  playDeal(g, 0, { taker: 0, partner: 1, bid: 'garde', oudlers: 2, takerPoints: 60.5 });
+  g.deals[0].entries[c].misere = true; // +20 per opponent -> c +80, others -20
+  g.deals[0].entries[c].misereTetes = true; // +10 per opponent -> c +40, others -10
+
+  // 1. Per-opponent (zero-sum): total Misère for c = +120, each other -30
+  const rZeroSum = M.calcDealScores(g, g.deals[0]);
+  assert.equal(rZeroSum.scores[a], 180 - 30);
+  assert.equal(rZeroSum.scores[b], 90 - 30);
+  assert.equal(rZeroSum.scores[c], -90 + 120);
+  assert.equal(rZeroSum.scores[d], -90 - 30);
+  assert.equal(rZeroSum.scores[e], -90 - 30);
+  assert.equal(Object.values(rZeroSum.scores).reduce((s, x) => s + x, 0), 0);
+
+  // 2. Flat payout: c gets exactly +20 + +10 = +30, other players untouched!
+  g.cfg.misereMode = 'flat';
+  const rFlat = M.calcDealScores(g, g.deals[0]);
+  assert.equal(rFlat.scores[a], 180);
+  assert.equal(rFlat.scores[b], 90);
+  assert.equal(rFlat.scores[c], -90 + 30);
+  assert.equal(rFlat.scores[d], -90);
+  assert.equal(rFlat.scores[e], -90);
+
+  // 3. Disabling Misère de têtes (0) keeps only Misère d'atouts (+20 flat)
+  g.cfg.misereTetesBonus = 0;
+  const rOnlyAtouts = M.calcDealScores(g, g.deals[0]);
+  assert.equal(rOnlyAtouts.scores[c], -90 + 20);
+});

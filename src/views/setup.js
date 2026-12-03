@@ -318,6 +318,7 @@ export function renderSetup() {
       locked: false,
       onChange: (key, value) => {
         d.cfg[key] = value;
+        if (store.TABLE_PREF_KEYS.includes(key)) store.saveTablePrefs({ [key]: value });
         store.render();
       },
       onApplyPreset: (presetName) => {

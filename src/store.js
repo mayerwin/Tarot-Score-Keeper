@@ -74,6 +74,9 @@ export const TABLE_PREF_KEYS = Object.freeze([
   'showPetitChelem',
   'showMisere',
   'autoMort',
+  'misereMode',
+  'misereBonus',
+  'misereTetesBonus',
 ]);
 
 export function saveTablePrefs(partial) {
@@ -81,8 +84,22 @@ export function saveTablePrefs(partial) {
   const next = { ...(state.settings.tablePrefs || {}) };
   let changed = false;
   for (const k of TABLE_PREF_KEYS) {
-    if (typeof partial[k] === 'boolean' && next[k] !== partial[k]) {
-      next[k] = partial[k];
+    const val = partial[k];
+    if (k === 'misereMode') {
+      if ((val === 'per_opponent' || val === 'flat') && next[k] !== val) {
+        next[k] = val;
+        changed = true;
+      }
+    } else if (k === 'misereBonus' || k === 'misereTetesBonus') {
+      if (typeof val === 'number' && Number.isFinite(val)) {
+        const clean = M.clamp(Math.round(val), 0, 100);
+        if (next[k] !== clean) {
+          next[k] = clean;
+          changed = true;
+        }
+      }
+    } else if (typeof val === 'boolean' && next[k] !== val) {
+      next[k] = val;
       changed = true;
     }
   }
@@ -484,6 +501,15 @@ export function setMisere(dealIndex, playerId, value) {
   });
 }
 
+export function setMisereTetes(dealIndex, playerId, value) {
+  commit((game) => {
+    const deal = game.deals[dealIndex];
+    const entry = deal && deal.entries[playerId];
+    if (!entry) return;
+    entry.misereTetes = !!value;
+  });
+}
+
 export function setOut(dealIndex, playerId, out) {
   commit((game) => {
     const deal = game.deals[dealIndex];
@@ -492,6 +518,7 @@ export function setOut(dealIndex, playerId, out) {
     entry.out = !!out;
     if (out) {
       entry.misere = false;
+      entry.misereTetes = false;
       if (deal.takerId === playerId) deal.takerId = null;
       if (deal.partnerId === playerId) deal.partnerId = null;
     }
@@ -698,7 +725,7 @@ export function renamePlayer(playerId, name) {
 /* --------------------------------------------------------------- scoring */
 
 export function setConfig(key, value) {
-  if (TABLE_PREF_KEYS.includes(key) && typeof value === 'boolean') {
+  if (TABLE_PREF_KEYS.includes(key)) {
     saveTablePrefs({ [key]: value });
   }
   commit((game) => {

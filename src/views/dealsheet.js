@@ -213,18 +213,34 @@ export function openPlayerDealSheet(index, playerId) {
       )
     );
 
-    if (!entry.out && game.cfg.mode !== 'simple' && game.cfg.showMisere && game.cfg.misereBonus > 0) {
-      adjPanel.appendChild(
-        checkRow({
-          label: t('play.bonus.misere'),
-          subtitle: t('play.bonus.misere.hint', { n: formatNumber(game.cfg.misereBonus) }),
-          checked: !!entry.misere,
-          onChange: (checked) => {
-            store.setMisere(index, playerId, checked);
-            reopen();
-          },
-        })
-      );
+    if (!entry.out && game.cfg.mode !== 'simple' && game.cfg.showMisere) {
+      const hintKey = game.cfg.misereMode === 'flat' ? 'play.bonus.misere.hintFlat' : 'play.bonus.misere.hint';
+      if (game.cfg.misereBonus > 0) {
+        adjPanel.appendChild(
+          checkRow({
+            label: t('play.bonus.misere'),
+            subtitle: t(hintKey, { n: formatNumber(game.cfg.misereBonus) }),
+            checked: !!entry.misere,
+            onChange: (checked) => {
+              store.setMisere(index, playerId, checked);
+              reopen();
+            },
+          })
+        );
+      }
+      if (game.cfg.misereTetesBonus > 0) {
+        adjPanel.appendChild(
+          checkRow({
+            label: t('play.bonus.misereTetes'),
+            subtitle: t(hintKey, { n: formatNumber(game.cfg.misereTetesBonus) }),
+            checked: !!entry.misereTetes,
+            onChange: (checked) => {
+              store.setMisereTetes(index, playerId, checked);
+              reopen();
+            },
+          })
+        );
+      }
     }
 
     body.appendChild(adjPanel);

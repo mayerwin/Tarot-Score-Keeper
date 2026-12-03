@@ -45,6 +45,7 @@ export const CHELEMS = Object.freeze([
 
 export const SCORING_MODES = Object.freeze(['official', 'belote', 'simple']);
 export const BELOTE_SPLITS = Object.freeze(['role', 'pool', 'flat']);
+export const MISERE_MODES = Object.freeze(['per_opponent', 'flat']);
 
 /** Deal lifecycle. `skipped` deals stay in the list but are never played. */
 export const PHASE = Object.freeze({
@@ -165,6 +166,8 @@ export function defaultConfig() {
     petitChelemUnannounced: 100,
     petitChelemFailed: 100,
     misereBonus: 10,
+    misereTetesBonus: 10,
+    misereMode: 'per_opponent', // 'per_opponent' (zero-sum) | 'flat' (+X to declarer)
     // Simplified (Belote-style)
     beloteSplit: 'role', // 'role' | 'pool' | 'flat'
     beloteFailMult: true,
@@ -197,7 +200,7 @@ export function makePlayer(name, color, extra = {}) {
 }
 
 export function makeEntry() {
-  return { out: false, adj: 0, misere: false };
+  return { out: false, adj: 0, misere: false, misereTetes: false };
 }
 
 export function makeDeal(overrides = {}) {
@@ -794,19 +797,26 @@ export function calcDealScores(game, deal, cfg = game.cfg) {
     };
   }
 
-  // Optional Misère house rule (applies in official & belote when showMisere & misereBonus > 0)
-  if (cfg.mode !== 'simple' && cfg.showMisere && cfg.misereBonus > 0 && active.length > 1) {
+  // Optional Misère house rules (Misère d'atouts & Misère de têtes, official & belote)
+  if (cfg.mode !== 'simple' && cfg.showMisere && active.length > 1) {
+    const flat = cfg.misereMode === 'flat';
     for (const id of active) {
       const entry = entryOf(deal, id);
-      if (!entry || !entry.misere) continue;
-      if (cfg.mode === 'official') {
-        scores[id] += cfg.misereBonus * (active.length - 1);
+      if (!entry) continue;
+      const bonus =
+        (entry.misere && cfg.misereBonus > 0 ? cfg.misereBonus : 0) +
+        (entry.misereTetes && cfg.misereTetesBonus > 0 ? cfg.misereTetesBonus : 0);
+      if (bonus <= 0) continue;
+      if (flat) {
+        scores[id] += bonus;
+      } else if (cfg.mode === 'official') {
+        scores[id] += bonus * (active.length - 1);
         for (const other of active) {
-          if (other !== id) scores[other] -= cfg.misereBonus;
+          if (other !== id) scores[other] -= bonus;
         }
       } else {
         // Non-negative in Belote mode: declarer receives the misère bonus
-        scores[id] += cfg.misereBonus * (active.length - 1);
+        scores[id] += bonus * (active.length - 1);
       }
     }
   }
@@ -1189,6 +1199,7 @@ export function sanitizeGame(game) {
   game.cfg = { ...cfgDef, ...(game.cfg || {}) };
   if (!SCORING_MODES.includes(game.cfg.mode)) game.cfg.mode = cfgDef.mode;
   if (!BELOTE_SPLITS.includes(game.cfg.beloteSplit)) game.cfg.beloteSplit = cfgDef.beloteSplit;
+  if (!MISERE_MODES.includes(game.cfg.misereMode)) game.cfg.misereMode = cfgDef.misereMode;
   game.cfg.beloteFailMult = !!game.cfg.beloteFailMult;
   game.cfg.simpleScaleByContract = !!game.cfg.simpleScaleByContract;
   game.cfg.simpleScaleSolo = !!game.cfg.simpleScaleSolo;
@@ -1219,6 +1230,7 @@ export function sanitizeGame(game) {
   repairInt('petitChelemUnannounced', 0, 1000);
   repairInt('petitChelemFailed', 0, 1000);
   repairInt('misereBonus', 0, 100);
+  repairInt('misereTetesBonus', 0, 100);
   repairInt('simpleTakerWin', -20, 20);
   repairInt('simpleTakerLose', -20, 20);
   repairInt('simplePartnerWin', -20, 20);
@@ -1262,6 +1274,7 @@ export function sanitizeGame(game) {
           out: !!raw.out,
           adj: Number.isFinite(raw.adj) ? Math.round(raw.adj) : 0,
           misere: !!raw.misere,
+          misereTetes: !!raw.misereTetes,
         };
       }
       const phase = phases.has(d.phase) ? d.phase : PHASE.PENDING;

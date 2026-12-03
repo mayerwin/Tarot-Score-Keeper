@@ -610,3 +610,64 @@ test('Points input never silently replaces values: handles Android Gboard collap
   await expect(input).toHaveValue('48');
   await expect(page.locator('[data-fk="ptside:attack"]')).toContainText('48');
 });
+
+test('Precision full-width scrubber (with 4× vertical fine gearing + nudgers) and flexible Misère (flat + Misère de têtes) work end-to-end', async ({ page }) => {
+  await seedGame(page, {
+    players: FIVE,
+    targetDeals: 2,
+    settings: { lang: 'fr' },
+    cfg: { showMisere: true, misereMode: 'flat', misereBonus: 20, misereTetesBonus: 10 },
+  });
+
+  await page.locator('.takerrow__pick', { hasText: 'Ana' }).click();
+  await page.locator('[data-fk="bid:garde"]').click();
+  await page.locator('[data-fk="lockcontract"]').click();
+  await page.locator('[data-fk="partner:alone"]').click();
+  await page.locator('[data-fk="oudler:2"]').click();
+
+  const input = page.locator('[data-fk="ptsinput"]');
+
+  // 1. Fine nudger buttons (-1, -0,5, +0,5, +1) start from target (41) and adjust accurately
+  await page.locator('[data-fk="nudge:1"]').click();
+  await expect(input).toHaveValue('42');
+  await page.locator('[data-fk="nudge:0.5"]').click();
+  await expect(input).toHaveValue('42,5');
+  await page.locator('[data-fk="nudge:-0.5"]').click();
+  await expect(input).toHaveValue('42');
+  await page.locator('[data-fk="nudge:-1"]').click();
+  await expect(input).toHaveValue('41');
+
+  // 2. Dragging custom precision scrubber horizontally + pulling vertically engages 4× fine gear (is-fine)
+  const track = page.locator('[data-fk="ptstrack"]');
+  await track.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const box = await track.boundingBox();
+  expect(box).not.toBeNull();
+  const startX = box.x + (41 / 91) * box.width;
+  const startY = box.y + box.height / 2;
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await expect(track).toHaveClass(/is-dragging/);
+  // Pull vertically > 26px to engage 4× precision gear, then move right ~16% of track (~14.5 normal pts -> ~3.5 fine pts!)
+  await page.mouse.move(startX, startY - 40);
+  await expect(track).toHaveClass(/is-fine/);
+  await page.mouse.move(startX + box.width * 0.16, startY - 40);
+  const fineVal = Number((await input.inputValue()).replace(',', '.'));
+  expect(fineVal).toBeGreaterThanOrEqual(43.5);
+  expect(fineVal).toBeLessThanOrEqual(46);
+  await page.mouse.up();
+  await expect(track).not.toHaveClass(/is-dragging/);
+
+  // 3. Misère d'atouts (+20 flat) + Misère de têtes (+10 flat) for Cleo
+  await input.fill('47');
+  await input.blur();
+  // Solo Garde (x2), 2 oudlers (41), 47 pts (+6) -> unit = (25+6)*2 = 62 -> Ana +248, each def -62
+  // Cleo declares BOTH Misère d'atouts (+20 flat) + Misère de têtes (+10 flat) -> Cleo = -62 + 30 = -32; others untouched!
+  await page.locator('[data-fk^="misere:"]', { hasText: 'Cleo' }).click();
+  await page.locator('[data-fk^="miseretetes:"]', { hasText: 'Cleo' }).click();
+
+  await page.locator('[data-fk="recorddeal"]').click();
+  await page.locator('[data-fk="tab:board"]').click();
+  await expect(page.locator('.board__row', { hasText: 'Ana' }).locator('.board__score')).toHaveText('248');
+  await expect(page.locator('.board__row', { hasText: 'Cleo' }).locator('.board__score')).toHaveText('-32');
+  await expect(page.locator('.board__row', { hasText: 'Ben' }).locator('.board__score')).toHaveText('-62');
+});

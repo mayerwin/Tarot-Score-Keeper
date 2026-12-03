@@ -15,6 +15,7 @@ import {
   CHELEMS,
   KING_SUITS,
   MAX_PLAYERS,
+  MISERE_MODES,
   PALETTE,
   PETIT_SIDES,
   PHASE,
@@ -40,11 +41,13 @@ export const LONG_URL = 1800;
 /* ------------------------------------------------------------------ pack */
 
 function packEntry(entry) {
-  return [
+  const arr = [
     entry && entry.out ? 1 : 0,
     entry && Number.isFinite(entry.adj) ? entry.adj : 0,
     entry && entry.misere ? 1 : 0,
   ];
+  if (entry && entry.misereTetes) arr.push(1);
+  return arr;
 }
 
 function packConfig(cfg) {
@@ -82,6 +85,8 @@ function packConfig(cfg) {
     cfg.petitChelemAnnounced,
     cfg.petitChelemUnannounced,
     cfg.petitChelemFailed,
+    Math.max(0, MISERE_MODES.indexOf(cfg.misereMode)),
+    cfg.misereTetesBonus,
   ];
 }
 
@@ -121,6 +126,8 @@ function unpackConfig(arr) {
     petitChelemAnnounced,
     petitChelemUnannounced,
     petitChelemFailed,
+    misereModeIdx,
+    misereTetesBonus,
   ] = arr;
   return {
     mode: SCORING_MODES[modeIdx] || 'official',
@@ -140,6 +147,8 @@ function unpackConfig(arr) {
     ...(petitChelemUnannounced !== undefined ? { petitChelemUnannounced } : {}),
     ...(petitChelemFailed !== undefined ? { petitChelemFailed } : {}),
     misereBonus,
+    ...(misereTetesBonus !== undefined ? { misereTetesBonus } : {}),
+    ...(misereModeIdx !== undefined ? { misereMode: MISERE_MODES[misereModeIdx] || 'per_opponent' } : {}),
     beloteSplit: BELOTE_SPLITS[beloteSplitIdx] || 'role',
     beloteFailMult: beloteFailMult !== 0,
     simpleScaleByContract: simpleScaleByContract !== 0,
@@ -247,11 +256,12 @@ export function unpackGame(data) {
     const entries = {};
     const seatList = Array.isArray(seats) ? seats : [];
     players.forEach((p, i) => {
-      const [out, adj, misere] = Array.isArray(seatList[i]) ? seatList[i] : [];
+      const [out, adj, misere, misereTetes] = Array.isArray(seatList[i]) ? seatList[i] : [];
       entries[p.id] = {
         out: out === 1,
         adj: Number.isFinite(adj) ? adj : 0,
         misere: misere === 1,
+        misereTetes: misereTetes === 1,
       };
     });
 

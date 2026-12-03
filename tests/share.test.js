@@ -307,4 +307,43 @@ test('legacy 25-element share payloads unpack cleanly with official defaults', a
   assert.equal(restored.cfg.petitChelemAnnounced, 200);
   assert.equal(restored.cfg.petitChelemUnannounced, 100);
   assert.equal(restored.cfg.petitChelemFailed, 100);
+  assert.equal(restored.cfg.misereMode, 'per_opponent');
+  assert.equal(restored.cfg.misereTetesBonus, 10);
+});
+
+test('Misère mode (flat vs per_opponent), custom amounts, and Misère de têtes survive share links', async () => {
+  const game = M.createGame({
+    name: 'Misère maison',
+    players: [{ name: 'A' }, { name: 'B' }, { name: 'C' }, { name: 'D' }, { name: 'E' }],
+    targetDeals: 1,
+    cfg: {
+      mode: 'official',
+      showMisere: true,
+      misereMode: 'flat',
+      misereBonus: 20,
+      misereTetesBonus: 15,
+    },
+  });
+  const [a, b, c] = game.players.map((p) => p.id);
+  game.deals[0].takerId = a;
+  game.deals[0].partnerId = b;
+  game.deals[0].bid = 'garde';
+  game.deals[0].oudlers = 2;
+  game.deals[0].takerPoints = 47;
+  game.deals[0].entries[c].misere = true;
+  game.deals[0].entries[c].misereTetes = true;
+  game.deals[0].phase = M.PHASE.DONE;
+  game.deals[0].recorded = true;
+
+  const restored = await decodePayload(await encodeGame(game));
+  assert.equal(restored.cfg.misereMode, 'flat');
+  assert.equal(restored.cfg.misereBonus, 20);
+  assert.equal(restored.cfg.misereTetesBonus, 15);
+  const rc = restored.players[2].id;
+  assert.equal(restored.deals[0].entries[rc].misere, true);
+  assert.equal(restored.deals[0].entries[rc].misereTetes, true);
+  assert.deepEqual(
+    M.standings(restored).map((r) => [r.name, r.score]),
+    M.standings(game).map((r) => [r.name, r.score])
+  );
 });
